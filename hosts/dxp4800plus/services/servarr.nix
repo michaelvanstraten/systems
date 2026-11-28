@@ -8,11 +8,24 @@ let
   downloadDir = "${mediaDir}/downloads";
   mediaGid = 1500;
   torrentPort = 50475;
+  qbittorrentExporterPort = 8090;
 in
 {
   networking.airvpn.clients.servarr.forwardedPort = torrentPort;
 
   sops.secrets."qbittorrent/api-key" = { };
+
+  sops.templates."qbittorrent-exporter.env".content = ''
+    QBITTORRENT_API_KEY=${config.sops.placeholder."qbittorrent/api-key"}
+  '';
+
+  services.alloy.extraConfig = ''
+    prometheus.scrape "qbittorrent" {
+      targets         = [{ __address__ = "${containerIp}:${toString qbittorrentExporterPort}" }]
+      forward_to      = [prometheus.remote_write.default.receiver]
+      scrape_interval = "30s"
+    }
+  '';
 
   sops.templates."qBittorrent.conf" = {
     mode = "0444";
@@ -103,6 +116,10 @@ in
     bindMounts = {
       "/run/secrets/qBittorrent.conf" = {
         hostPath = config.sops.templates."qBittorrent.conf".path;
+        isReadOnly = true;
+      };
+      "/run/secrets/qbittorrent-exporter.env" = {
+        hostPath = config.sops.templates."qbittorrent-exporter.env".path;
         isReadOnly = true;
       };
 
@@ -229,11 +246,29 @@ in
           };
         };
 
-        systemd.services = (
+        systemd.services =
           lib.genAttrs [ "qbittorrent" "sonarr" "radarr" "lidarr" ] (_: {
             serviceConfig.UMask = lib.mkForce "0002";
           })
-        );
+          // {
+            qbittorrent-exporter = {
+              wantedBy = [ "multi-user.target" ];
+              after = [ "qbittorrent.service" ];
+              environment = {
+                QBITTORRENT_BASE_URL = "http://127.0.0.1:${toString config.services.qbittorrent.webuiPort}";
+                EXPORTER_PORT = toString qbittorrentExporterPort;
+                # Tracker metrics are labelled with the announce URL, which
+                # contains the passkey on private trackers.
+                ENABLE_TRACKER = "false";
+              };
+              serviceConfig = {
+                ExecStart = lib.getExe pkgs.prometheus-qbittorrent-exporter;
+                EnvironmentFile = "/run/secrets/qbittorrent-exporter.env";
+                DynamicUser = true;
+                Restart = "always";
+              };
+            };
+          };
 
         networking = {
           nameservers = [ vpn.dns ];
@@ -245,7 +280,10 @@ in
           };
 
           firewall = {
-            allowedTCPPorts = [ torrentPort ];
+            allowedTCPPorts = [
+              torrentPort
+              qbittorrentExporterPort
+            ];
             allowedUDPPorts = [ torrentPort ];
           };
         };
