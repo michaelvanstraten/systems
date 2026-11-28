@@ -1,7 +1,6 @@
 # TODO
 
 - [ ] zfs backups
-- [ ] grafana allerts
 - [ ] onlyoffice
 - [ ] giteamirror (https://giteamirror.com)
 - [ ] gitea (https://docs.gitea.com)

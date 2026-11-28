@@ -76,6 +76,8 @@ in
       };
 
       config = {
+        imports = [ ./alerting.nix ];
+
         systemd.services.grafana.serviceConfig.EnvironmentFile = "/run/secrets/grafana-env";
         services.grafana = {
           enable = true;
@@ -87,6 +89,7 @@ in
               enforce_domain = true;
               enable_gzip = true;
               domain = grafana_domain;
+              root_url = "https://${grafana_domain}/";
             };
 
             security.secret_key = "f0ffc581602dad869f78d08d6b9614e66cd51321bc0aadc2e4de62785174328e";
@@ -98,6 +101,7 @@ in
             smtp = {
               enabled = true;
               from_address = "monitoring@vanstraten.cloud";
+              user = "$__env{GF_SMTP_USERNAME}";
             };
           };
 
