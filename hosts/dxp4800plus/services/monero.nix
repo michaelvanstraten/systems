@@ -3,6 +3,7 @@ let
   containerIp = "10.100.0.10";
   vpn = config.networking.airvpn;
   p2pPort = 19891;
+  rpcPort = 18081;
   restrictedRpcPort = 18089;
   exporterPort = 9604;
 in
@@ -141,6 +142,7 @@ in
       {
         services.monero = {
           enable = true;
+          rpc.port = rpcPort;
           extraConfig = ''
             # Peers connect back to the AirVPN exit on the port we listen on.
             p2p-bind-port=${toString p2pPort}
@@ -158,7 +160,8 @@ in
           wantedBy = [ "multi-user.target" ];
           after = [ "monero.service" ];
           serviceConfig = {
-            ExecStart = "${exporter} http://127.0.0.1:${toString restrictedRpcPort}/get_info ${toString exporterPort}";
+            # The restricted RPC reports connection and peer list counts as 0.
+            ExecStart = "${exporter} http://127.0.0.1:${toString rpcPort}/get_info ${toString exporterPort}";
             DynamicUser = true;
             Restart = "always";
           };
