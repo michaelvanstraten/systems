@@ -13,7 +13,8 @@ in
       ContactInfo = "michael@vanstraten.de";
       Nickname = "Talus";
       ORPort = 37801;
-      BandWidthRate = "128 MBytes";
+      BandWidthRate = "8 MBytes";
+      BandwidthBurst = "16 MBytes";
       MetricsPort = "127.0.0.1:${toString metricsPort}";
       MetricsPortPolicy = "accept 127.0.0.1";
     };
