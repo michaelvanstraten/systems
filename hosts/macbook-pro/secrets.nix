@@ -6,11 +6,12 @@
   ];
 
   sops.defaultSopsFile = ./secrets.yaml;
-
-  sops.secrets."nixremote" = {
-    sopsFile = ./nixremote;
-    format = "binary";
+  sops.secrets = {
+    "nixremote" = {
+      sopsFile = ./nixremote;
+      format = "binary";
+    };
+    "bugzilla/api-key".owner = config.system.primaryUser;
+    "github/mcp-token".owner = config.system.primaryUser;
   };
-
-  sops.secrets."bugzilla/api-key".owner = config.system.primaryUser;
 }

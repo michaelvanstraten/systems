@@ -1,21 +1,32 @@
-{ self, ... }: { pkgs, lib, ... }: {
-  programs.opencode = {
-    enableMcpIntegration = true;
+{ self, ... }:
+{ pkgs, lib, ... }:
+let
+  packages = self.packages.${pkgs.stdenv.system};
 
-    # Ask before any Bugzilla tool that is not known to be read-only. The last
-    # matching rule wins.
-    settings.permissions = [
+  # Ask before any tool of a server that is not known to be read-only. The
+  # last matching rule wins.
+  askForExcept =
+    server: readTools:
+    [
       {
-        action = "bugzilla-mozilla-org_*";
+        action = "${server}_*";
         resource = "*";
         effect = "ask";
       }
     ]
     ++ map (tool: {
-      action = "bugzilla-mozilla-org_${tool}";
+      action = "${server}_${tool}";
       resource = "*";
       effect = "allow";
-    }) self.packages.${pkgs.stdenv.system}.mcp-bugzilla.tools.read;
+    }) readTools;
+in
+{
+  programs.opencode = {
+    enableMcpIntegration = true;
+
+    settings.permissions =
+      askForExcept "bugzilla-mozilla-org" packages.mcp-bugzilla.tools.read
+      ++ askForExcept "github" packages.github-mcp-server.tools.read;
   };
 
   programs.mcp = {
@@ -23,7 +34,7 @@
     servers = {
       bugzilla-mozilla-org = {
         enabled = false;
-        command = lib.getExe self.packages.${pkgs.stdenv.system}.mcp-bugzilla;
+        command = lib.getExe packages.mcp-bugzilla;
         args = [
           "--transport"
           "stdio"
@@ -34,6 +45,11 @@
       anki = {
         enabled = false;
         url = "http://127.0.0.1:3141";
+      };
+      github = {
+        enabled = false;
+        command = lib.getExe packages.github-mcp-server;
+        args = [ "stdio" ];
       };
     };
   };

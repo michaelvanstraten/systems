@@ -38,14 +38,18 @@
         tinymist.enable = true;
         helm_ls.enable = true;
         terraform_ls.enable = true;
+        julials.enable = true;
       };
+      dependencies.lean.enable = false;
     };
     tmux.enable = true;
     fish.enable = true;
     starship.enable = true;
     opencode.enable = true;
-    mcp.servers.bugzilla-mozilla-org.env.BUGZILLA_API_KEY.file =
-      osConfig.sops.secrets."bugzilla/api-key".path;
+    mcp.servers = {
+      bugzilla-mozilla-org.env.BUGZILLA_API_KEY.file = osConfig.sops.secrets."bugzilla/api-key".path;
+      github.env.GITHUB_PERSONAL_ACCESS_TOKEN.file = osConfig.sops.secrets."github/mcp-token".path;
+    };
   };
 
   targets.darwin = {

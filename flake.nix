@@ -161,6 +161,8 @@
           };
 
           mcp-bugzilla = pkgs.callPackage ./packages/mcp-bugzilla { };
+
+          github-mcp-server = pkgs.callPackage ./packages/github-mcp-server { };
         }
       );
     }
