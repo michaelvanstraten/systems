@@ -74,6 +74,10 @@ in
               disable_signup_without_invite = true;
               enable_integration_api = true;
             };
+            orgs = {
+              subnet_group = "10.90.128.0/24";
+              utility_subnet_group = "10.96.128.0/24";
+            };
           };
           package = pkgs.fosrl-pangolin.overrideAttrs (
             final: prev: {
