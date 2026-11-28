@@ -37,6 +37,12 @@
       configurationLimit = 8;
     };
     zfs.forceImportRoot = false;
+    kernelParams = [ "zfs.zfs_arc_max=${toString (1024 * 1024 * 1024)}" ];
+  };
+
+  zramSwap = {
+    enable = true;
+    memoryPercent = 100;
   };
 
   users.users.michael = {
