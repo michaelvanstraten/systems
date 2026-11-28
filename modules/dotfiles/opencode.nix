@@ -22,6 +22,7 @@
     enable = true;
     servers = {
       bugzilla-mozilla-org = {
+        enabled = false;
         command = lib.getExe self.packages.${pkgs.stdenv.system}.mcp-bugzilla;
         args = [
           "--transport"
@@ -29,6 +30,10 @@
           "--bugzilla-server"
           "https://bugzilla.mozilla.org/"
         ];
+      };
+      anki = {
+        enabled = false;
+        url = "http://127.0.0.1:3141";
       };
     };
   };
