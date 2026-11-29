@@ -34,7 +34,15 @@
         installCargo = false;
         installRustc = false;
       };
-      taplo.enable = true;
+      tombi = {
+        enable = true;
+        filetypes = [ "toml" ];
+        rootMarkers = [
+          "tombi.toml"
+          "pyproject.toml"
+          ".git"
+        ];
+      };
       ts_ls.enable = true;
       yamlls.enable = true;
       gopls.enable = true;
