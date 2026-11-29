@@ -8,10 +8,10 @@
       ./keymap.nix
       ./options.nix
       ./performance.nix
+      ./lsp.nix
       ./plugins/blink-cmp.nix
       ./plugins/conform.nix
       ./plugins/lazygit.nix
-      ./plugins/lsp.nix
       ./plugins/mini.nix
       ./plugins/nvim-tree.nix
       ./plugins/telescope.nix
