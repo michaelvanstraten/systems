@@ -42,6 +42,16 @@ in
       '';
     };
 
+    publicHostKey = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = null;
+      description = ''
+        The (base64-encoded) public SSH host key of this builder, calculated
+        via {command}`base64 -w0 /etc/ssh/ssh_host_ed25519_key.pub`. If null,
+        clients fall back to their regular known-hosts file.
+      '';
+    };
+
     authorizedKeys = lib.mkOption {
       type = lib.types.listOf lib.types.str;
       default = [ ];

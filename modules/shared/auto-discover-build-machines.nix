@@ -38,7 +38,7 @@ in
     {
       nix = {
         buildMachines = map (host: {
-          inherit (host.config.nix.remoteBuilder) supportedFeatures;
+          inherit (host.config.nix.remoteBuilder) supportedFeatures publicHostKey;
           hostName = host.config.internal.fullyQualifiedHostName;
           system = host.pkgs.stdenv.hostPlatform.system;
           protocol = "ssh-ng";

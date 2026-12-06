@@ -52,6 +52,7 @@
 
   nix.remoteBuilder = {
     enable = true;
+    publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUFlY25GOVhSeFhOVmZ6ck5ORXNzUEJtWGw3a3BUK0s0SmpBZ0pXclo1eHkK";
     supportedFeatures = [
       "kvm"
       "big-parallel"
