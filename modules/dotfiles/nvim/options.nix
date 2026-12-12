@@ -57,6 +57,8 @@ in
     pattern = {
       "moz.build" = "python";
       ".*/templates/.*%.ya?ml" = "helm";
+      ".*/templates/.*%.tpl" = "helm";
+      ".*/templates/NOTES%.txt" = "helm";
       "values.*%.yaml" = "yaml.helm-values";
     };
   };

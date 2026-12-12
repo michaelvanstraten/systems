@@ -46,6 +46,7 @@
       ts_ls.enable = true;
       yamlls.enable = true;
       gopls.enable = true;
+      helm_ls.enable = true;
     };
   };
 
