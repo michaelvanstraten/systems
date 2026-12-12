@@ -38,9 +38,11 @@ in
     pkgs.iina
     pkgs.pangolin-cli
     pkgs.ripgrep
-    (pkgs.anki.withAddons [
-      anki-mcp.packages.${pkgs.stdenv.system}.addon
-    ])
+    (pkgs.callPackage ../../packages/anki-app {
+      anki = pkgs.anki.withAddons [
+        anki-mcp.packages.${pkgs.stdenv.system}.addon
+      ];
+    })
   ];
 
   # nixpkgs' pyprojectVersionPatchHook fails when the version already matches
