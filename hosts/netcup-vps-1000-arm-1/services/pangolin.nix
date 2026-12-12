@@ -121,6 +121,9 @@ in
 
         services.traefik = {
           environmentFiles = [ "/run/secrets/traefik.env" ];
+
+          staticConfigOptions.entryPoints.websecure.http3 = { };
+
           dynamicConfigOptions.http = {
             routers = {
               authentik-router-redirect = {
@@ -161,6 +164,12 @@ in
       inherit loopbackIPs;
     }
     {
+      sourcePort = 443;
+      destination = "10.100.0.2:443";
+      proto = "udp";
+      inherit loopbackIPs;
+    }
+    {
       sourcePort = 51820;
       destination = "10.100.0.2:51820";
       proto = "udp";
@@ -180,6 +189,7 @@ in
       443
     ];
     allowedUDPPorts = [
+      443
       51820
       21820
     ];
