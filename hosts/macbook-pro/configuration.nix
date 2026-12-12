@@ -29,6 +29,8 @@ in
     })
     pkgs.rustup
     pkgs.lima
+    pkgs.kubectl
+    pkgs.kubernetes-helm
     pkgs.k9s
     (pkgs.google-cloud-sdk.withExtraComponents (
       with pkgs.google-cloud-sdk.components; [ gke-gcloud-auth-plugin ]
