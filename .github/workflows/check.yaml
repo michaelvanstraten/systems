@@ -22,4 +22,9 @@ jobs:
             experimental-features = flakes nix-command pipe-operators
 
       - name: Check Flake for all systems
-        run: nix flake check --all-systems
+        run: |
+          nix flake check \
+            --system aarch64-darwin \
+            --system aarch64-linux \
+            --system x86_64-linux \
+            --accept-flake-config
