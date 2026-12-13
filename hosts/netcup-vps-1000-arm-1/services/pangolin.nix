@@ -81,13 +81,13 @@ in
           };
           package = pkgs.fosrl-pangolin.overrideAttrs (
             final: prev: {
-              version = "1.27.1";
+              version = "1.28.3";
 
               src = pkgs.fetchFromGitHub {
                 owner = "fosrl";
                 repo = "pangolin";
                 tag = final.version;
-                hash = "sha256-2D9f2sb93c4eTPIH5k/7h6a5uewnha/8N2i2cH7vDiQ=";
+                hash = "sha256-27THDPIXM0wryoZPDtxYxjakDE5JpSWeXHWYqYPHH4c=";
               };
 
               patches = [ "${private-patches}/pangolin.patch" ];
@@ -95,7 +95,7 @@ in
               npmDeps = pkgs.fetchNpmDeps {
                 name = "${final.pname}-${final.version}-npm-deps";
                 inherit (final) src patches;
-                hash = "sha256-seCi8vqvY/uYD3iVQx5FNxd9AsN6rLNl4ROZ3rbdT0U=";
+                hash = "sha256-BDHkiXmObCZ/b70+KyhAbY/k6sz5IUllXhIJ/wD+ci0=";
                 fetcherVersion = final.npmDepsFetcherVersion;
               };
 
