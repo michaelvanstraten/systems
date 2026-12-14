@@ -99,6 +99,14 @@ in
         command = lib.getExe packages.github-mcp-server;
         args = [ "stdio" ];
       };
+      playwright = {
+        enabled = true;
+        command = lib.getExe pkgs.playwright-mcp;
+        args = [
+          "--headless"
+          "--isolated"
+        ];
+      };
     };
   };
 }
