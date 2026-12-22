@@ -3,8 +3,11 @@ let
   inherit (lib) head splitString;
   containerIp = name: head (splitString "/" config.containers.${name}.localAddress);
   proxyIp = containerIp "proxy-sidecar";
+  servarrIp = containerIp "servarr";
   jellyfinIp = containerIp "jellyfin";
   jellyfinPort = config.services.newt.blueprint.private-resources.jellyfin.destination-port;
+  sabnzbdIp = containerIp "sabnzbd";
+  sabnzbdPort = config.services.newt.blueprint.private-resources.sabnzbd.destination-port;
   residentialProxyPort = 1080;
   vpnInterface = config.networking.airvpn.interface;
   vpnClients = config.networking.airvpn.clients;
@@ -70,6 +73,12 @@ in
     "ip daddr ${proxyIp} tcp dport ${toString residentialProxyPort} accept"
     # Library refresh notifications to Jellyfin.
     "ip daddr ${jellyfinIp} tcp dport ${toString jellyfinPort} accept"
+    # Download client API on SABnzbd.
+    "ip daddr ${sabnzbdIp} tcp dport ${toString sabnzbdPort} accept"
+  ];
+
+  networking.airvpn.clients.sabnzbd.extraEgressRules = [
+    "ip daddr ${servarrIp} ct direction reply accept"
   ];
 
   networking.useDHCP = false;

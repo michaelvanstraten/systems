@@ -29,7 +29,8 @@ in
         lib.types.submodule {
           options = {
             forwardedPort = lib.mkOption {
-              type = lib.types.port;
+              type = lib.types.nullOr lib.types.port;
+              default = null;
               description = ''
                 Port AirVPN forwards to this account. Arriving traffic is DNATed
                 to the container, which listens on the same port.
@@ -63,7 +64,9 @@ in
   config = {
     assertions = [
       {
-        assertion = lib.allUnique (lib.mapAttrsToList (_: client: client.forwardedPort) cfg.clients);
+        assertion = lib.allUnique (
+          lib.filter (port: port != null) (lib.mapAttrsToList (_: client: client.forwardedPort) cfg.clients)
+        );
         message = "networking.airvpn.clients must not share a forwardedPort";
       }
     ];
@@ -150,7 +153,8 @@ in
           type nat hook prerouting priority dstnat; policy accept;
 
           ${clientRules (
-            name: client: [
+            name: client:
+            lib.optionals (client.forwardedPort != null) [
               ''iifname "${cfg.interface}" tcp dport ${toString client.forwardedPort} dnat to ${containerIp name}''
               ''iifname "${cfg.interface}" udp dport ${toString client.forwardedPort} dnat to ${containerIp name}''
             ]
