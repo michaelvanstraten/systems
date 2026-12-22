@@ -61,7 +61,7 @@ in
           openFirewall = true;
           settings = {
             app = {
-              log_level = "debug";
+              log_level = "info";
               telemetry.anonymous_usage = false;
             };
             domains = {
@@ -73,6 +73,7 @@ in
               require_email_verification = false;
               disable_signup_without_invite = true;
               enable_integration_api = true;
+              disable_private_http_placeholder = true;
             };
             orgs = {
               subnet_group = "10.90.128.0/24";
@@ -137,6 +138,16 @@ in
                 service = "authentik-service";
                 entryPoints = [ "websecure" ];
                 tls.certResolver = "letsencrypt";
+              };
+              blackhole = {
+                rule = "PathPrefix(`/`)";
+                priority = 1;
+                entryPoints = [
+                  "web"
+                  "websecure"
+                ];
+                service = "noop@internal";
+                tls = { };
               };
             };
 
