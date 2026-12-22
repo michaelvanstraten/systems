@@ -1,0 +1,271 @@
+Match album titles that omit the artist name
+
+MusicBrainz titles the albums of series such as "Die drei ???" as
+"<artist> <title>", while release names and file tags usually carry only
+"<title>". The shared prefix pushes the fuzzy title score below the
+threshold, so releases are rejected with "Unable to parse albums from
+release name" and downloads fail to import with "Couldn't find similar
+album". Album searches additionally require the parsed title to equal the
+searched one and reject such releases with "Wrong album".
+
+Score the album title with a leading artist name removed as well, and
+accept it in album searches. For albums that do not start with the artist
+name both comparisons are the same as before, so matching for them is
+unchanged.
+
+diff --git a/src/NzbDrone.Core.Test/DecisionEngineTests/Search/SingleAlbumSearchMatchSpecificationFixture.cs b/src/NzbDrone.Core.Test/DecisionEngineTests/Search/SingleAlbumSearchMatchSpecificationFixture.cs
+new file mode 100644
+index 0000000..097fc25
+--- /dev/null
++++ b/src/NzbDrone.Core.Test/DecisionEngineTests/Search/SingleAlbumSearchMatchSpecificationFixture.cs
+@@ -0,0 +1,48 @@
++using FluentAssertions;
++using NUnit.Framework;
++using NzbDrone.Core.DecisionEngine.Specifications.Search;
++using NzbDrone.Core.IndexerSearch.Definitions;
++using NzbDrone.Core.Music;
++using NzbDrone.Core.Parser.Model;
++using NzbDrone.Test.Common;
++
++namespace NzbDrone.Core.Test.DecisionEngineTests.Search
++{
++    [TestFixture]
++    public class SingleAlbumSearchMatchSpecificationFixture : TestBase<SingleAlbumSearchMatchSpecification>
++    {
++        private AlbumSearchCriteria _searchCriteria;
++
++        [SetUp]
++        public void Setup()
++        {
++            _searchCriteria = new AlbumSearchCriteria
++            {
++                Artist = new Artist { Name = "Die drei ???" },
++                AlbumTitle = "Die drei ??? 239: Das Geheimnis der sieben Palmen"
++            };
++        }
++
++        private RemoteAlbum GivenParsedAlbumTitle(string title)
++        {
++            return new RemoteAlbum
++            {
++                ParsedAlbumInfo = new ParsedAlbumInfo { AlbumTitle = title }
++            };
++        }
++
++        [TestCase("Die drei ??? 239 Das Geheimnis der sieben Palmen")]
++        [TestCase("239 Das Geheimnis Der Sieben Palmen")]
++        public void should_accept_searched_album_with_or_without_artist_name(string title)
++        {
++            Subject.IsSatisfiedBy(GivenParsedAlbumTitle(title), _searchCriteria).Accepted.Should().BeTrue();
++        }
++
++        [TestCase("240 Und Die Schwarze Rose")]
++        [TestCase("Das Geheimnis Der Sieben Palmen")]
++        public void should_reject_other_album_titles(string title)
++        {
++            Subject.IsSatisfiedBy(GivenParsedAlbumTitle(title), _searchCriteria).Accepted.Should().BeFalse();
++        }
++    }
++}
+diff --git a/src/NzbDrone.Core.Test/MusicTests/AlbumServiceArtistNamePrefixFixture.cs b/src/NzbDrone.Core.Test/MusicTests/AlbumServiceArtistNamePrefixFixture.cs
+new file mode 100644
+index 0000000..01aeaec
+--- /dev/null
++++ b/src/NzbDrone.Core.Test/MusicTests/AlbumServiceArtistNamePrefixFixture.cs
+@@ -0,0 +1,76 @@
++using System;
++using System.Collections.Generic;
++using FluentAssertions;
++using Moq;
++using NUnit.Framework;
++using NzbDrone.Core.Music;
++using NzbDrone.Core.Parser;
++using NzbDrone.Core.Test.Framework;
++
++namespace NzbDrone.Core.Test.MusicTests.AlbumRepositoryTests
++{
++    [TestFixture]
++    public class AlbumServiceArtistNamePrefixFixture : CoreTest<AlbumService>
++    {
++        private ArtistMetadata _artistMetadata;
++
++        [SetUp]
++        public void Setup()
++        {
++            _artistMetadata = new ArtistMetadata { Name = "Die drei ???" };
++
++            var albums = new List<Album>
++            {
++                GivenAlbum(1, "Die drei ??? O Geisterbaum", 2026),
++                GivenAlbum(2, "Die drei ??? 117: Der finstere Rivale", 2004),
++                GivenAlbum(3, "Die drei ??? 1: und der Super-Papagei", 1979)
++            };
++
++            Mocker.GetMock<IAlbumRepository>()
++                .Setup(s => s.GetAlbumsByArtistMetadataId(It.IsAny<int>()))
++                .Returns(albums);
++
++            Mocker.SetConstant<IAlbumYearMatcher>(new AlbumYearMatcher());
++        }
++
++        private Album GivenAlbum(int id, string title, int year)
++        {
++            return new Album
++            {
++                Id = id,
++                Title = title,
++                CleanTitle = title.CleanArtistName(),
++                ReleaseDate = new DateTime(year, 1, 1),
++                ArtistMetadata = _artistMetadata
++            };
++        }
++
++        [TestCase("O Geisterbaum", 2026, 1)]
++        [TestCase("117 Der finstere Rivale", 2004, 2)]
++        [TestCase("Der finstere Rivale", 2004, 2)]
++        public void should_find_album_by_title_without_artist_name_and_year(string title, int year, int expectedId)
++        {
++            var album = Subject.FindByTitleAndYearInexact(0, title, year);
++
++            album.Should().NotBeNull();
++            album.Id.Should().Be(expectedId);
++        }
++
++        [Test]
++        public void should_find_album_by_title_without_artist_name()
++        {
++            var album = Subject.FindByTitleInexact(0, "O Geisterbaum");
++
++            album.Should().NotBeNull();
++            album.Id.Should().Be(1);
++        }
++
++        [Test]
++        public void should_include_album_in_candidates_for_title_without_artist_name()
++        {
++            var albums = Subject.GetCandidates(0, "O Geisterbaum");
++
++            albums.Should().Contain(a => a.Id == 1);
++        }
++    }
++}
+diff --git a/src/NzbDrone.Core/DecisionEngine/Specifications/Search/SingleAlbumSearchMatchSpecification.cs b/src/NzbDrone.Core/DecisionEngine/Specifications/Search/SingleAlbumSearchMatchSpecification.cs
+index 58543dc..c516229 100644
+--- a/src/NzbDrone.Core/DecisionEngine/Specifications/Search/SingleAlbumSearchMatchSpecification.cs
++++ b/src/NzbDrone.Core/DecisionEngine/Specifications/Search/SingleAlbumSearchMatchSpecification.cs
+@@ -1,6 +1,7 @@
+ using System.Linq;
+ using NLog;
+ using NzbDrone.Core.IndexerSearch.Definitions;
++using NzbDrone.Core.Parser;
+ using NzbDrone.Core.Parser.Model;
+
+ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
+@@ -30,7 +31,12 @@ namespace NzbDrone.Core.DecisionEngine.Specifications.Search
+                 return Decision.Accept();
+             }
+
+-            if (Parser.Parser.CleanArtistName(singleAlbumSpec.AlbumTitle) != Parser.Parser.CleanArtistName(remoteAlbum.ParsedAlbumInfo.AlbumTitle))
++            var parsedTitle = Parser.Parser.CleanArtistName(remoteAlbum.ParsedAlbumInfo.AlbumTitle);
++            var searchedTitle = singleAlbumSpec.AlbumTitle;
++            var searchedTitleWithoutArtistName = searchedTitle.RemoveArtistNamePrefix(singleAlbumSpec.Artist?.Name);
++
++            if (Parser.Parser.CleanArtistName(searchedTitle) != parsedTitle &&
++                Parser.Parser.CleanArtistName(searchedTitleWithoutArtistName) != parsedTitle)
+             {
+                 _logger.Debug("Album does not match searched album title, skipping.");
+                 return Decision.Reject("Wrong album");
+diff --git a/src/NzbDrone.Core/Music/Services/AlbumService.cs b/src/NzbDrone.Core/Music/Services/AlbumService.cs
+index 656813d..ba1a50f 100644
+--- a/src/NzbDrone.Core/Music/Services/AlbumService.cs
++++ b/src/NzbDrone.Core/Music/Services/AlbumService.cs
+@@ -127,7 +127,7 @@ namespace NzbDrone.Core.Music
+         {
+             var albums = GetAlbumsByArtistMetadataId(artistMetadataId);
+
+-            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName()))
++            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName(), GetArtistName(albums)))
+             {
+                 var results = FindByStringAndYearInexact(albums, func.Item1, func.Item2, year);
+                 if (results.Count == 1)
+@@ -139,12 +139,13 @@ namespace NzbDrone.Core.Music
+             return null;
+         }
+
+-        private List<Tuple<Func<Album, string, double>, string>> AlbumScoringFunctions(string title, string cleanTitle)
++        private List<Tuple<Func<Album, string, double>, string>> AlbumScoringFunctions(string title, string cleanTitle, string artistName)
+         {
+             Func<Func<Album, string, double>, string, Tuple<Func<Album, string, double>, string>> tc = Tuple.Create;
+             var scoringFunctions = new List<Tuple<Func<Album, string, double>, string>>
+             {
+                 tc((a, t) => a.CleanTitle.FuzzyMatch(t), cleanTitle),
++                tc((a, t) => CleanTitleWithoutArtistName(a, artistName).FuzzyMatch(t), cleanTitle),
+                 tc((a, t) => a.Title.FuzzyMatch(t), title),
+                 tc((a, t) => a.CleanTitle.FuzzyMatch(t), title.RemoveBracketsAndContents().CleanArtistName()),
+                 tc((a, t) => a.CleanTitle.FuzzyMatch(t), title.RemoveAfterDash().CleanArtistName()),
+@@ -156,11 +157,23 @@ namespace NzbDrone.Core.Music
+             return scoringFunctions;
+         }
+
++        private static string GetArtistName(List<Album> albums)
++        {
++            return albums.FirstOrDefault()?.ArtistMetadata?.Value?.Name;
++        }
++
++        private static string CleanTitleWithoutArtistName(Album album, string artistName)
++        {
++            var title = album.Title.RemoveArtistNamePrefix(artistName);
++
++            return title == album.Title ? album.CleanTitle : title.CleanArtistName();
++        }
++
+         public Album FindByTitleInexact(int artistMetadataId, string title)
+         {
+             var albums = GetAlbumsByArtistMetadataId(artistMetadataId);
+
+-            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName()))
++            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName(), GetArtistName(albums)))
+             {
+                 var results = FindByStringInexact(albums, func.Item1, func.Item2);
+                 if (results.Count == 1)
+@@ -180,7 +193,7 @@ namespace NzbDrone.Core.Music
+             var albums = GetAlbumsByArtistMetadataId(artistMetadataId);
+             var output = new List<Album>();
+
+-            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName()))
++            foreach (var func in AlbumScoringFunctions(title, title.CleanArtistName(), GetArtistName(albums)))
+             {
+                 output.AddRange(FindByStringAndYearInexact(albums, func.Item1, func.Item2, year));
+             }
+diff --git a/src/NzbDrone.Core/Parser/ArtistNamePrefix.cs b/src/NzbDrone.Core/Parser/ArtistNamePrefix.cs
+new file mode 100644
+index 0000000..83b52ef
+--- /dev/null
++++ b/src/NzbDrone.Core/Parser/ArtistNamePrefix.cs
+@@ -0,0 +1,26 @@
++using System;
++using NzbDrone.Common.Extensions;
++
++namespace NzbDrone.Core.Parser
++{
++    public static class ArtistNamePrefix
++    {
++        // Series are often titled "<artist> <title>" in MusicBrainz, while
++        // release names and file tags only carry "<title>".
++        public static string RemoveArtistNamePrefix(this string albumTitle, string artistName)
++        {
++            if (albumTitle.IsNullOrWhiteSpace() ||
++                artistName.IsNullOrWhiteSpace() ||
++                albumTitle.Length <= artistName.Length ||
++                !albumTitle.StartsWith(artistName, StringComparison.OrdinalIgnoreCase) ||
++                char.IsLetterOrDigit(albumTitle[artistName.Length]))
++            {
++                return albumTitle;
++            }
++
++            var title = albumTitle.Substring(artistName.Length).Trim();
++
++            return title.CleanArtistName().IsNullOrWhiteSpace() ? albumTitle : title;
++        }
++    }
++}

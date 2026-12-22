@@ -213,6 +213,11 @@ in
             enable = true;
             openFirewall = true;
             environmentFiles = [ (mkAuthEnv "lidarr") ];
+            package = pkgs.lidarr.overrideAttrs (prev: {
+              patches = (prev.patches or [ ]) ++ [
+                ./lidarr-match-album-titles-without-artist-name.patch
+              ];
+            });
           };
           prowlarr = {
             enable = true;

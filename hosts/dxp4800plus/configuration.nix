@@ -18,7 +18,7 @@
     ./services/navidrome.nix
     (self.lib.mkModule ./services/newt.nix { })
     ./services/proxy-sidecar.nix
-    ./services/servarr.nix
+    ./services/servarr
     ./services/monitoring
     ./services/disk-monitoring.nix
     ./services/nextcloud
