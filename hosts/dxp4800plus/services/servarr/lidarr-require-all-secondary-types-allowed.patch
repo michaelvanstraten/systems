@@ -1,0 +1,119 @@
+Require every secondary type of an album to be allowed
+
+A metadata profile keeps an album as soon as one of its secondary types
+is allowed, so a profile for audio dramas cannot keep out box sets typed
+"Audio drama" + "Compilation". Only keep albums whose secondary types are
+all allowed by the profile.
+
+diff --git a/src/NzbDrone.Core.Test/MetadataSource/SkyHook/SkyHookProxyFilterAlbumsFixture.cs b/src/NzbDrone.Core.Test/MetadataSource/SkyHook/SkyHookProxyFilterAlbumsFixture.cs
+new file mode 100644
+index 0000000..61db24a
+--- /dev/null
++++ b/src/NzbDrone.Core.Test/MetadataSource/SkyHook/SkyHookProxyFilterAlbumsFixture.cs
+@@ -0,0 +1,93 @@
++using System.Collections.Generic;
++using System.Linq;
++using FluentAssertions;
++using Moq;
++using NUnit.Framework;
++using NzbDrone.Core.MetadataSource.SkyHook;
++using NzbDrone.Core.MetadataSource.SkyHook.Resource;
++using NzbDrone.Core.Music;
++using NzbDrone.Core.Profiles.Metadata;
++using NzbDrone.Core.Test.Framework;
++
++namespace NzbDrone.Core.Test.MetadataSource.SkyHook
++{
++    [TestFixture]
++    public class SkyHookProxyFilterAlbumsFixture : CoreTest<SkyHookProxy>
++    {
++        private List<AlbumResource> _albums;
++
++        [SetUp]
++        public void Setup()
++        {
++            _albums = new List<AlbumResource>
++            {
++                GivenAlbum("Studio album"),
++                GivenAlbum("Audio drama", "Audio drama"),
++                GivenAlbum("Audio drama box", "Audio drama", "Compilation"),
++                GivenAlbum("Live audio drama", "Audio drama", "Live")
++            };
++
++            Mocker.GetMock<IMetadataProfileService>()
++                .Setup(s => s.Exists(It.IsAny<int>()))
++                .Returns(true);
++        }
++
++        private AlbumResource GivenAlbum(string title, params string[] secondaryTypes)
++        {
++            return new AlbumResource
++            {
++                Title = title,
++                Type = "Other",
++                SecondaryTypes = secondaryTypes.ToList(),
++                ReleaseStatuses = new List<string> { "Official" }
++            };
++        }
++
++        private void GivenAllowedSecondaryTypes(params SecondaryAlbumType[] types)
++        {
++            Mocker.GetMock<IMetadataProfileService>()
++                .Setup(s => s.Get(It.IsAny<int>()))
++                .Returns(new MetadataProfile
++                {
++                    PrimaryAlbumTypes = new List<ProfilePrimaryAlbumTypeItem>
++                    {
++                        new ProfilePrimaryAlbumTypeItem { PrimaryAlbumType = PrimaryAlbumType.Other, Allowed = true }
++                    },
++                    SecondaryAlbumTypes = types
++                        .Select(t => new ProfileSecondaryAlbumTypeItem { SecondaryAlbumType = t, Allowed = true })
++                        .ToList(),
++                    ReleaseStatuses = new List<ProfileReleaseStatusItem>
++                    {
++                        new ProfileReleaseStatusItem { ReleaseStatus = ReleaseStatus.Official, Allowed = true }
++                    }
++                });
++        }
++
++        [Test]
++        public void should_exclude_albums_with_a_secondary_type_that_is_not_allowed()
++        {
++            GivenAllowedSecondaryTypes(SecondaryAlbumType.Audiodrama);
++
++            Subject.FilterAlbums(_albums, 1).Select(x => x.Title)
++                   .Should().BeEquivalentTo(new List<string> { "Audio drama" });
++        }
++
++        [Test]
++        public void should_include_albums_when_all_secondary_types_are_allowed()
++        {
++            GivenAllowedSecondaryTypes(SecondaryAlbumType.Audiodrama, SecondaryAlbumType.Live);
++
++            Subject.FilterAlbums(_albums, 1).Select(x => x.Title)
++                   .Should().BeEquivalentTo(new List<string> { "Audio drama", "Live audio drama" });
++        }
++
++        [Test]
++        public void should_only_include_albums_without_secondary_types_when_studio_is_allowed()
++        {
++            GivenAllowedSecondaryTypes(SecondaryAlbumType.Studio);
++
++            Subject.FilterAlbums(_albums, 1).Select(x => x.Title)
++                   .Should().BeEquivalentTo(new List<string> { "Studio album" });
++        }
++    }
++}
+diff --git a/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs b/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs
+index 9d1297a..3472d6e 100644
+--- a/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs
++++ b/src/NzbDrone.Core/MetadataSource/SkyHook/SkyHookProxy.cs
+@@ -143,7 +143,7 @@ namespace NzbDrone.Core.MetadataSource.SkyHook
+
+             return albums.Where(album => primaryTypes.Contains(album.Type) &&
+                                 ((!album.SecondaryTypes.Any() && secondaryTypes.Contains("Studio")) ||
+-                                 album.SecondaryTypes.Any(x => secondaryTypes.Contains(x))) &&
++                                 (album.SecondaryTypes.Any() && album.SecondaryTypes.All(x => secondaryTypes.Contains(x)))) &&
+                                 album.ReleaseStatuses.Any(x => releaseStatuses.Contains(x)));
+         }
+

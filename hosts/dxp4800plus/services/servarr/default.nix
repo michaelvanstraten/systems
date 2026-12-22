@@ -216,6 +216,7 @@ in
             package = pkgs.lidarr.overrideAttrs (prev: {
               patches = (prev.patches or [ ]) ++ [
                 ./lidarr-match-album-titles-without-artist-name.patch
+                ./lidarr-require-all-secondary-types-allowed.patch
               ];
             });
           };
