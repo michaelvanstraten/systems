@@ -35,7 +35,7 @@ in
       };
     };
 
-    config = {
+    config = { pkgs, ... }: {
       users.groups.media.gid = mediaGid;
 
       users.users.navidrome.extraGroups = [ "media" ];
@@ -48,6 +48,10 @@ in
           MusicFolder = "${mediaDir}/Music";
         };
       };
+
+      environment.systemPackages = [
+        pkgs.navidrome
+      ];
     };
   };
 }
