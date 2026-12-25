@@ -3,3 +3,4 @@ lazy-lock.json
 secrets.yaml
 secrets.json
 .sops.yaml
+hosts/dxp4800plus/services/rustfs/opentofu.yaml

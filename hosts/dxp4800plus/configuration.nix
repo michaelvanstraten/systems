@@ -20,6 +20,7 @@
     ./services/proxy-sidecar.nix
     ./services/servarr
     ./services/monitoring
+    ./services/rustfs
     ./services/disk-monitoring.nix
     ./services/nextcloud
     ./services/paperless
