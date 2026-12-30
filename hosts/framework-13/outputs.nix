@@ -1,12 +1,12 @@
 {
   self,
-  nixpkgs,
+  nixos-unstable,
   home-manager,
   nixos-hardware,
   ...
 }:
 {
-  nixosConfigurations.framework-13 = nixpkgs.lib.nixosSystem {
+  nixosConfigurations.framework-13 = nixos-unstable.lib.nixosSystem {
     modules = [
       (self.lib.mkModule ./configuration.nix { })
       ./hardware-configuration.nix

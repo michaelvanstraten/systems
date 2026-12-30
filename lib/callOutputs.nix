@@ -1,7 +1,7 @@
-{ nixpkgs, ... }@inputs':
+{ nixpkgs-unstable, ... }@inputs':
 let
-  inherit (nixpkgs.lib.attrsets) recursiveUpdate;
-  inherit (nixpkgs.lib.filesystem) listFilesRecursive;
+  inherit (nixpkgs-unstable.lib.attrsets) recursiveUpdate;
+  inherit (nixpkgs-unstable.lib.filesystem) listFilesRecursive;
 in
 {
   directory,

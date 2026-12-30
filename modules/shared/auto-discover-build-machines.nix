@@ -1,4 +1,4 @@
-{ self, nixpkgs, ... }:
+{ self, ... }:
 { config, lib, ... }:
 let
   cfg = config.nix.autoDiscoverBuildMachines;
@@ -26,7 +26,7 @@ in
         self.nixosConfigurations
         |> builtins.attrValues
         |> builtins.filter (
-          nixpkgs.lib.attrsets.hasAttrByPath [
+          lib.attrsets.hasAttrByPath [
             "config"
             "nix"
             "remoteBuilder"

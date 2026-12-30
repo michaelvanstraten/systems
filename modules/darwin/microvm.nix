@@ -1,4 +1,4 @@
-{ nixpkgs, microvm, ... }:
+{ nixpkgs-unstable, microvm, ... }:
 {
   config,
   lib,
@@ -73,8 +73,8 @@ let
 
         nixpkgs = mkOption {
           type = types.attrs;
-          default = nixpkgs;
-          defaultText = lib.literalExpression "nixpkgs";
+          default = nixpkgs-unstable;
+          defaultText = lib.literalExpression "nixpkgs-unstable";
           description = ''
             nixpkgs flake used to evaluate the guest configuration. Must
             expose `lib.nixosSystem`.

@@ -1,10 +1,10 @@
 {
   self,
-  nixpkgs,
+  nixos-unstable-small,
   ...
 }:
 let
-  inherit (nixpkgs.lib) nixosSystem;
+  inherit (nixos-unstable-small.lib) nixosSystem;
 in
 {
   nixosConfigurations.dxp4800plus = nixosSystem {

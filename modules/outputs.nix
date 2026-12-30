@@ -1,6 +1,6 @@
-{ nixpkgs, ... }@inputs:
+{ nixpkgs-unstable, ... }@inputs:
 let
-  inherit (nixpkgs) lib;
+  inherit (nixpkgs-unstable) lib;
 
   mkModule =
     modulePath: overrides:

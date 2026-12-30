@@ -1,10 +1,10 @@
-{ nixpkgs, ... }@inputs:
+{ nixpkgs-unstable, ... }@inputs:
 {
   lib = {
     callOutputs = import ./callOutputs.nix inputs;
     forAllSystems =
       function:
-      with nixpkgs;
+      with nixpkgs-unstable;
       (lib.genAttrs [
         "aarch64-darwin"
         "aarch64-linux"
@@ -14,7 +14,7 @@
         (
           system:
           function (
-            import nixpkgs {
+            import nixpkgs-unstable {
               inherit system;
             }
           )

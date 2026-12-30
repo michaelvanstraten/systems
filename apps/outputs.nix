@@ -1,9 +1,9 @@
-{ self, nixpkgs, ... }:
+{ self, ... }:
 {
   apps = self.lib.forAllSystems (pkgs: {
     update-jellyfin-tizen = {
       type = "app";
-      program = nixpkgs.lib.getExe (
+      program = pkgs.lib.getExe (
         pkgs.writeShellApplication {
           name = "update-jellyfin-tizen";
           runtimeInputs = [

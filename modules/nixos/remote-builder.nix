@@ -1,4 +1,4 @@
-{ self, nixpkgs, ... }:
+{ self, ... }:
 { config, lib, ... }:
 let
   # Define the configuration options for the module

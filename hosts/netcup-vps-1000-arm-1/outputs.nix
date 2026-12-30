@@ -1,11 +1,11 @@
 {
   self,
-  nixpkgs,
+  nixos-unstable-small,
   sops-nix,
   ...
 }:
 let
-  inherit (nixpkgs.lib) nixosSystem;
+  inherit (nixos-unstable-small.lib) nixosSystem;
 in
 {
   nixosConfigurations.netcup-vps-1000-arm-1 = nixosSystem {
