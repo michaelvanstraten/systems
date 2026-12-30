@@ -1,0 +1,1908 @@
+{
+    "name": "AV1 Streaming Derivatives",
+    "description": "Generates 2160p/1080p/720p 10-bit SVT-AV1 MKVs next to movie and episode masters. Jellyfin groups them as versions. A final [derivative] tag excludes them from Tdarr, Sonarr and Radarr scans with the matching scanner patch. Never modifies the original. Uses the HDR10 base layer of Dolby Vision profiles 7 and 8.1 and sends other Dolby Vision sources for review. Regenerates MKV track statistics. Keeps the best original-language and German audio and matching subtitles, falling back to English subtitles for episodes. The highest version keeps that audio untouched, a downscaled 1080p version carries E-AC-3 and a downscaled 720p version stereo AAC. Set radarrUrl and radarrApiKey for movies, sonarrUrl and sonarrApiKey for /srv/media/Shows. Without metadata, keeps all compatible audio and subtitles. Movie ISO support via tdarr-iso-to-mkv.",
+    "tags": "video,av1,jellyfin",
+    "flowPlugins": [
+        {
+            "name": "Input File",
+            "sourceRepo": "Community",
+            "pluginName": "inputFile",
+            "version": "1.0.0",
+            "id": "inputFile1",
+            "position": { "x": 0, "y": 0 }
+        },
+        {
+            "name": "Skip derivatives and identify episode masters",
+            "sourceRepo": "Community",
+            "pluginName": "customFunction",
+            "version": "1.0.0",
+            "inputsDB": {
+                "code": "module.exports = async (args) => {\n  const path = require('path');\n  const source = args.originalLibraryFile._id;\n  const { dir, base, name, ext } = path.parse(source);\n  const result = (outputNumber) => ({ outputFileObj: args.inputFileObj, outputNumber, variables: args.variables });\n  if (/ \\[derivative\\]\\.[^.]+$/i.test(base)) return result(1);\n  if (base.startsWith('._')) return result(3);\n\n  const user = args.variables.user ||= {};\n  user.outputDir = dir;\n  const shows = '/srv/media/Shows/';\n  if (source.startsWith(shows)) {\n    const [series, ...folders] = dir.slice(shows.length).split('/');\n    // Jellyfin groups by episode number. Leave the source quality out of the version name.\n    const episode = name.match(/(?:^|[ ._-])(S\\d+E\\d+(?:(?:-E?|E)\\d+)*)(?=$|[ ._-])/i);\n    if (!series || !episode || ext.toLowerCase() === '.iso' || folders.length > 1\n        || (folders.length && !/^(?:Season \\d+|Specials)$/i.test(folders[0]))) {\n      args.jobLog('Skipping non-episode or unsupported show layout');\n      return result(3);\n    }\n    user.seriesDir = shows + series;\n    user.versionBase = `${series.replace(/ \\(\\d{4}\\)$/, '')} - ${episode[1].toUpperCase()}`;\n  } else {\n    const folder = path.basename(dir);\n    user.versionBase = name.startsWith(folder) ? folder : name;\n  }\n  return result(2);\n};\n"
+            },
+            "id": "guardName1",
+            "position": { "x": 0, "y": 120 }
+        },
+        {
+            "name": "Stop: already a generated derivative",
+            "sourceRepo": "Community",
+            "pluginName": "comment",
+            "version": "1.0.0",
+            "id": "endDeriv1",
+            "position": { "x": 400, "y": 60 }
+        },
+        {
+            "name": "Is the source an ISO?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFileExtension",
+            "version": "1.0.0",
+            "inputsDB": { "extensions": "iso" },
+            "id": "isoExtCheck1",
+            "position": { "x": 0, "y": 240 }
+        },
+        {
+            "name": "Extract main title to temp MKV",
+            "sourceRepo": "Community",
+            "pluginName": "runCli",
+            "version": "1.0.0",
+            "inputsDB": {
+                "useCustomCliPath": "true",
+                "customCliPath": "/run/current-system/sw/bin/tdarr-iso-to-mkv",
+                "doesCommandCreateOutputFile": "true",
+                "userOutputFilePath": "${cacheDir}/${fileName}.mkv",
+                "cliArguments": "--iso \"{{{args.inputFileObj._id}}}\" --output \"${outputFilePath}\"",
+                "outputFileBecomesWorkingFile": "true"
+            },
+            "id": "isoExtract1",
+            "position": { "x": -420, "y": 360 }
+        },
+        {
+            "name": "Is the container supported?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFileExtension",
+            "version": "1.0.0",
+            "inputsDB": {
+                "extensions": "mkv,mp4,m4v,mov,avi,ts,m2ts,mts,mpg,mpeg,vob,wmv,flv,webm,divx,ogm,mk3d,asf,3gp"
+            },
+            "id": "srcExtCheck1",
+            "position": { "x": 0, "y": 360 }
+        },
+        {
+            "name": "Stop: unsupported file or show layout",
+            "sourceRepo": "Community",
+            "pluginName": "comment",
+            "version": "1.0.0",
+            "id": "endUnsupported1",
+            "position": { "x": 400, "y": 360 }
+        },
+        {
+            "name": "Set masterFile = source or extracted MKV",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "masterFile",
+                "value": "{{{args.inputFileObj._id}}}"
+            },
+            "id": "masterFile1",
+            "position": { "x": 0, "y": 600 }
+        },
+        {
+            "name": "Select streams: original language + German",
+            "sourceRepo": "Community",
+            "pluginName": "customFunction",
+            "version": "1.0.0",
+            "inputsDB": {
+                "code": "module.exports = async (args) => {\n  const tagsByLanguage = {\n    Arabic: 'ara,ar',\n    Bulgarian: 'bul,bg',\n    Chinese: 'zho,chi,cmn,yue,zh',\n    Croatian: 'hrv,hr',\n    Czech: 'ces,cze,cs',\n    Danish: 'dan,da',\n    Dutch: 'nld,dut,nl',\n    English: 'eng,en',\n    Finnish: 'fin,fi',\n    French: 'fra,fre,fr',\n    German: 'deu,ger,de',\n    Greek: 'ell,gre,el',\n    Hebrew: 'heb,he',\n    Hindi: 'hin,hi',\n    Hungarian: 'hun,hu',\n    Icelandic: 'isl,ice,is',\n    Indonesian: 'ind,id',\n    Italian: 'ita,it',\n    Japanese: 'jpn,ja',\n    Korean: 'kor,ko',\n    Norwegian: 'nor,nob,nno,no,nb,nn',\n    Persian: 'fas,per,fa',\n    Polish: 'pol,pl',\n    Portuguese: 'por,pt',\n    Romanian: 'ron,rum,ro',\n    Russian: 'rus,ru',\n    Serbian: 'srp,sr',\n    Slovak: 'slk,slo,sk',\n    Spanish: 'spa,es',\n    Swedish: 'swe,sv',\n    Thai: 'tha,th',\n    Turkish: 'tur,tr',\n    Ukrainian: 'ukr,uk',\n    Vietnamese: 'vie,vi',\n  };\n\n  const user = args.variables.user;\n  // Tdarr's forceConform drops mov_text outright. Keep it for conversion below.\n  const streams = args.inputFileObj.ffProbeData.streams.filter((s) =>\n    s.codec_type !== 'data' && !['eia_608', 'timed_id3'].includes(s.codec_name));\n  const tags = (stream) => stream.tags || {};\n  const language = (stream) => String(tags(stream).language || 'und').toLowerCase();\n  let kept = streams;\n\n  try {\n    const globals = args.userVariables?.global || {};\n    const service = user.seriesDir ? 'sonarr' : 'radarr';\n    const endpoint = user.seriesDir ? 'series' : 'movie';\n    const folder = user.seriesDir || user.outputDir;\n    const url = globals[`${service}Url`];\n    const apiKey = globals[`${service}ApiKey`];\n    if (!url || !apiKey) {\n      throw new Error(`the global variables ${service}Url and ${service}ApiKey are not set`);\n    }\n\n    const response = await args.deps.axios({\n      method: 'get',\n      url: `${String(url).replace(/\\/+$/, '')}/api/v3/${endpoint}`,\n      headers: { 'X-Api-Key': apiKey },\n      timeout: 30000,\n    });\n    const item = response.data.find((candidate) => candidate.path.replace(/\\/+$/, '') === folder);\n    if (!item) {\n      throw new Error(`${service} has no ${endpoint} at ${folder}`);\n    }\n    const original = item.originalLanguage.name;\n    if (!tagsByLanguage[original]) {\n      throw new Error(`no language tags known for ${original}`);\n    }\n\n    const wanted = { und: 'und' };\n    [original, 'German'].forEach((name) => {\n      tagsByLanguage[name].split(',').forEach((tag) => {\n        wanted[tag] = name;\n      });\n    });\n\n    const isCommentary = (stream) => (stream.disposition || {}).comment === 1\n      || /comment/i.test(tags(stream).title || '');\n    const isLossless = (stream) => /^(truehd|mlp|flac|alac|pcm_)/.test(stream.codec_name)\n      || stream.profile === 'DTS-HD MA';\n    const bitrate = (stream) => Number(stream.bit_rate || tags(stream).BPS || tags(stream)['BPS-eng'] || 0);\n    const rank = (stream) => [\n      isCommentary(stream) ? 0 : 1,\n      stream.channels || 0,\n      isLossless(stream) ? 1 : 0,\n      bitrate(stream),\n    ];\n    const isBetter = (a, b) => {\n      const [rankA, rankB] = [rank(a), rank(b)];\n      const first = rankA.findIndex((value, i) => value !== rankB[i]);\n      return first !== -1 && rankA[first] > rankB[first];\n    };\n\n    const best = {};\n    streams.filter((stream) => stream.codec_type === 'audio').forEach((stream) => {\n      const name = wanted[language(stream)];\n      if (name && (!best[name] || isBetter(stream, best[name]))) {\n        best[name] = stream;\n      }\n    });\n    const audio = Object.values(best);\n    const fallbackEnglish = user.seriesDir && !streams.some((s) => s.codec_type === 'subtitle' && wanted[language(s)]);\n\n    kept = streams.filter((stream) => {\n      if (stream.codec_type === 'audio') {\n        return audio.length === 0 || audio.includes(stream);\n      }\n      if (stream.codec_type === 'subtitle') {\n        return wanted[language(stream)] || (fallbackEnglish && ['eng', 'en'].includes(language(stream)));\n      }\n      return true;\n    });\n    args.jobLog(`Original language is ${original}`);\n  } catch (error) {\n    args.jobLog(`Keeping all compatible audio and subtitle streams: ${error.message}`);\n  }\n\n  user.keepStreams = kept.map((stream) => stream.index).join(',');\n  user.mkvArgs = '-map_chapters 0';\n  kept.filter((s) => s.codec_type === 'subtitle').forEach((s, index) => {\n    if (s.codec_name === 'mov_text') user.mkvArgs += ` -c:s:${index} srt`;\n  });\n  args.jobLog(`Keeping streams ${user.keepStreams}`);\n\n  return {\n    outputFileObj: args.inputFileObj,\n    outputNumber: 1,\n    variables: args.variables,\n  };\n};\n"
+            },
+            "id": "selectStreams1",
+            "position": { "x": 0, "y": 720 }
+        },
+        {
+            "name": "Dolby Vision: none / HDR10 base layer / review",
+            "sourceRepo": "Community",
+            "pluginName": "customFunction",
+            "version": "1.0.0",
+            "inputsDB": {
+                "code": "module.exports = async (args) => {\n  const videos = args.inputFileObj.ffProbeData.streams.filter((s) => s.codec_type === 'video');\n  const config = (stream) => (stream.side_data_list || []).find((d) =>\n    d.dv_profile != null || d.side_data_type === 'DOVI configuration record');\n  const dv = videos.find((s) => config(s) || /^(dvh1|dvhe|dva1|dvav|dav1)$/i.test(s.codec_tag_string));\n  let outputNumber = 1;\n\n  if (dv) {\n    const record = config(dv) || {};\n    const profile = Number(record.dv_profile);\n    const compatibility = Number(record.dv_bl_signal_compatibility_id);\n    // Profile 8 also covers SDR and HLG. Only 8.1 has an HDR10 base layer.\n    const hdr10 = dv === videos[0] && dv.codec_name === 'hevc'\n      && (profile === 7 || (profile === 8 && compatibility === 1))\n      && dv.color_transfer === 'smpte2084' && dv.color_primaries === 'bt2020'\n      && dv.color_space === 'bt2020nc';\n    outputNumber = hdr10 ? 2 : 3;\n    args.jobLog(`Dolby Vision profile ${record.dv_profile ?? 'unknown'}: ${hdr10 ? 'encoding HDR10 base layer' : 'manual review'}`);\n  }\n\n  return { outputFileObj: args.inputFileObj, outputNumber, variables: args.variables };\n};\n"
+            },
+            "id": "dvRoute1",
+            "position": { "x": 0, "y": 880 }
+        },
+        {
+            "name": "Review: Dolby Vision without a confirmed HDR10 base layer",
+            "sourceRepo": "Community",
+            "pluginName": "requireReview",
+            "version": "1.0.0",
+            "id": "reviewDv1",
+            "position": { "x": 440, "y": 1000 }
+        },
+        {
+            "name": "Fail: unexpected stream selection or Dolby Vision result",
+            "sourceRepo": "Community",
+            "pluginName": "failFlow",
+            "version": "1.0.0",
+            "id": "failRoute1",
+            "position": { "x": 880, "y": 1000 }
+        },
+        {
+            "name": "Is the source HDR?",
+            "sourceRepo": "Community",
+            "pluginName": "checkHdr",
+            "version": "1.0.0",
+            "id": "hdrCheck1",
+            "position": { "x": 0, "y": 1120 }
+        },
+        {
+            "name": "Set av1BaseArgs (HDR10)",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "av1BaseArgs",
+                "value": "{{{args.variables.user.mkvArgs}}} -preset:v:0 4 -pix_fmt:v:0 yuv420p10le -svtav1-params:v:0 tune=0 -dolbyvision:v:0 0 -color_primaries:v:0 bt2020 -color_trc:v:0 smpte2084 -colorspace:v:0 bt2020nc -color_range:v:0 tv"
+            },
+            "id": "argsHdr1",
+            "position": { "x": -240, "y": 1240 }
+        },
+        {
+            "name": "Set av1BaseArgs (SDR)",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "av1BaseArgs",
+                "value": "{{{args.variables.user.mkvArgs}}} -preset:v:0 4 -pix_fmt:v:0 yuv420p10le -svtav1-params:v:0 tune=0"
+            },
+            "id": "argsSdr1",
+            "position": { "x": 240, "y": 1240 }
+        },
+        {
+            "name": "Route by source resolution",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoResolution",
+            "version": "1.0.0",
+            "id": "resRoute1",
+            "position": { "x": 0, "y": 1360 }
+        },
+        {
+            "name": "Set srcTier = 8KUHD",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "8KUHD" },
+            "id": "tier8k1",
+            "position": { "x": -880, "y": 1480 }
+        },
+        {
+            "name": "Set srcTier = DCI4K",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "DCI4K" },
+            "id": "tierDci4k1",
+            "position": { "x": -660, "y": 1480 }
+        },
+        {
+            "name": "Set srcTier = 4KUHD",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "4KUHD" },
+            "id": "tier4k1",
+            "position": { "x": -440, "y": 1480 }
+        },
+        {
+            "name": "Set srcTier = 1440p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "1440p" },
+            "id": "tier1440p1",
+            "position": { "x": -200, "y": 1480 }
+        },
+        {
+            "name": "Set srcTier = 1080p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "1080p" },
+            "id": "tier1080p1",
+            "position": { "x": 40, "y": 1480 }
+        },
+        {
+            "name": "Set srcTier = 720p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "srcTier", "value": "720p" },
+            "id": "tier720p1",
+            "position": { "x": 280, "y": 1480 }
+        },
+        {
+            "name": "Stop: below 720p or unknown resolution",
+            "sourceRepo": "Community",
+            "pluginName": "setWorkingFile",
+            "version": "1.0.0",
+            "inputsDB": { "source": "originalFile" },
+            "id": "endLowRes1",
+            "position": { "x": 560, "y": 1480 }
+        },
+        {
+            "name": "Set nativeLabel = 2160p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "nativeLabel", "value": "2160p" },
+            "id": "lbl2160p1",
+            "position": { "x": -550, "y": 1600 }
+        },
+        {
+            "name": "Set nativeLabel = 1080p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "nativeLabel", "value": "1080p" },
+            "id": "lbl1080p1",
+            "position": { "x": 40, "y": 1600 }
+        },
+        {
+            "name": "Set nativeLabel = 720p",
+            "sourceRepo": "Community",
+            "pluginName": "setFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": { "variable": "nativeLabel", "value": "720p" },
+            "id": "lbl720p1",
+            "position": { "x": 280, "y": 1600 }
+        },
+        {
+            "name": "Is the master already AV1?",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoCodec",
+            "version": "1.0.0",
+            "inputsDB": { "codec": "av1" },
+            "id": "av1SrcCheck1",
+            "position": { "x": -140, "y": 1720 }
+        },
+        {
+            "name": "Encode dispatch: srcTier 4KUHD/DCI4K?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "4KUHD,DCI4K"
+            },
+            "id": "encDisp1",
+            "position": { "x": 200, "y": 1840 }
+        },
+        {
+            "name": "Encode dispatch: srcTier 1080p?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "1080p"
+            },
+            "id": "encDisp2",
+            "position": { "x": 200, "y": 1960 }
+        },
+        {
+            "name": "AV1 passthrough: Begin Command",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandStart",
+            "version": "1.0.0",
+            "id": "rmxStart1",
+            "position": { "x": -940, "y": 1840 }
+        },
+        {
+            "name": "AV1 passthrough: Keep selected streams",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandRemoveStreamByProperty",
+            "version": "1.0.0",
+            "inputsDB": {
+                "codecType": "any",
+                "propertyToCheck": "index",
+                "valuesToRemove": "{{{args.variables.user.keepStreams}}}",
+                "condition": "not_equals"
+            },
+            "id": "rmxKeep1",
+            "position": { "x": -940, "y": 1960 }
+        },
+        {
+            "name": "AV1 passthrough: Set Container mkv",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetContainer",
+            "version": "1.0.0",
+            "inputsDB": { "container": "mkv", "forceConform": "false" },
+            "id": "rmxContainer1",
+            "position": { "x": -940, "y": 2080 }
+        },
+        {
+            "name": "AV1 passthrough: force remux, keep chapters",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "{{{args.variables.user.mkvArgs}}}"
+            },
+            "id": "rmxArgs1",
+            "position": { "x": -940, "y": 2200 }
+        },
+        {
+            "name": "AV1 passthrough: Execute",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandExecute",
+            "version": "1.0.0",
+            "id": "rmxExec1",
+            "position": { "x": -940, "y": 2320 }
+        },
+        {
+            "name": "AV1 passthrough: Regenerate MKV track statistics",
+            "sourceRepo": "Community",
+            "pluginName": "runMkvPropEdit",
+            "version": "1.0.0",
+            "id": "rmxStats1",
+            "position": { "x": -940, "y": 2440 }
+        },
+        {
+            "name": "AV1 passthrough: Health Check",
+            "sourceRepo": "Community",
+            "pluginName": "runHealthCheck",
+            "version": "1.0.0",
+            "inputsDB": { "type": "quick", "gpuAcceleration": "none" },
+            "id": "rmxHealth1",
+            "position": { "x": -940, "y": 2560 }
+        },
+        {
+            "name": "AV1 passthrough: verify codec is AV1",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoCodec",
+            "version": "1.0.0",
+            "inputsDB": { "codec": "av1" },
+            "id": "rmxCodec1",
+            "position": { "x": -940, "y": 2680 }
+        },
+        {
+            "name": "AV1 passthrough: Rename",
+            "sourceRepo": "Community",
+            "pluginName": "renameFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "fileRename": "{{{args.variables.user.versionBase}}} - {{{args.variables.user.nativeLabel}}} AV1 [derivative].${container}"
+            },
+            "id": "rmxRename1",
+            "position": { "x": -940, "y": 2800 }
+        },
+        {
+            "name": "AV1 passthrough: Copy next to the original",
+            "sourceRepo": "Community",
+            "pluginName": "copyToDirectory",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputDirectory": "{{{args.variables.user.outputDir}}}",
+                "keepRelativePath": "false",
+                "makeWorkingFile": "false"
+            },
+            "id": "rmxCopy1",
+            "position": { "x": -940, "y": 2920 }
+        },
+        {
+            "name": "Return to master source",
+            "sourceRepo": "Community",
+            "pluginName": "setWorkingFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "source": "customPath",
+                "customPath": "{{{args.variables.user.masterFile}}}"
+            },
+            "id": "rmxReturn1",
+            "position": { "x": -940, "y": 3040 }
+        },
+        {
+            "name": "After passthrough: was source 4KUHD/DCI4K?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "4KUHD,DCI4K"
+            },
+            "id": "rmxDisp1",
+            "position": { "x": -940, "y": 3160 }
+        },
+        {
+            "name": "After passthrough: was source 1080p?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "1080p"
+            },
+            "id": "rmxDisp2",
+            "position": { "x": -940, "y": 3280 }
+        },
+        {
+            "name": "2160p: Begin Command",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandStart",
+            "version": "1.0.0",
+            "id": "t2160Start1",
+            "position": { "x": -340, "y": 2080 }
+        },
+        {
+            "name": "2160p: Keep selected streams",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandRemoveStreamByProperty",
+            "version": "1.0.0",
+            "inputsDB": {
+                "codecType": "any",
+                "propertyToCheck": "index",
+                "valuesToRemove": "{{{args.variables.user.keepStreams}}}",
+                "condition": "not_equals"
+            },
+            "id": "t2160Keep1",
+            "position": { "x": -340, "y": 2200 }
+        },
+        {
+            "name": "2160p: SVT-AV1 CRF 30",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetVideoEncoder",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputCodec": "av1",
+                "ffmpegPresetEnabled": "false",
+                "ffmpegPreset": "fast",
+                "ffmpegQualityEnabled": "true",
+                "ffmpegQuality": "30",
+                "hardwareEncoding": "false",
+                "hardwareType": "auto",
+                "hardwareDecoding": "false",
+                "forceEncoding": "true"
+            },
+            "id": "t2160Enc1",
+            "position": { "x": -340, "y": 2320 }
+        },
+        {
+            "name": "2160p: Set Container mkv",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetContainer",
+            "version": "1.0.0",
+            "inputsDB": { "container": "mkv", "forceConform": "false" },
+            "id": "t2160Cont1",
+            "position": { "x": -340, "y": 2440 }
+        },
+        {
+            "name": "2160p: is source 8KUHD?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "8KUHD"
+            },
+            "id": "t2160Is8k1",
+            "position": { "x": -340, "y": 2560 }
+        },
+        {
+            "name": "2160p args: downscale to max height 2160",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "-filter:v:0 scale=w=3840:h=2160:force_original_aspect_ratio=decrease:force_divisible_by=2 {{{args.variables.user.av1BaseArgs}}}"
+            },
+            "id": "t2160Args8k1",
+            "position": { "x": -560, "y": 2680 }
+        },
+        {
+            "name": "2160p args: keep native dimensions",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "{{{args.variables.user.av1BaseArgs}}}"
+            },
+            "id": "t2160ArgsNat1",
+            "position": { "x": -180, "y": 2680 }
+        },
+        {
+            "name": "2160p: Execute",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandExecute",
+            "version": "1.0.0",
+            "id": "t2160Exec1",
+            "position": { "x": -340, "y": 2800 }
+        },
+        {
+            "name": "2160p: Regenerate MKV track statistics",
+            "sourceRepo": "Community",
+            "pluginName": "runMkvPropEdit",
+            "version": "1.0.0",
+            "id": "t2160Stats1",
+            "position": { "x": -340, "y": 2920 }
+        },
+        {
+            "name": "2160p: Health Check",
+            "sourceRepo": "Community",
+            "pluginName": "runHealthCheck",
+            "version": "1.0.0",
+            "inputsDB": { "type": "quick", "gpuAcceleration": "none" },
+            "id": "t2160Health1",
+            "position": { "x": -340, "y": 3040 }
+        },
+        {
+            "name": "2160p: verify codec is AV1",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoCodec",
+            "version": "1.0.0",
+            "inputsDB": { "codec": "av1" },
+            "id": "t2160Codec1",
+            "position": { "x": -340, "y": 3160 }
+        },
+        {
+            "name": "2160p: verify resolution",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoResolution",
+            "version": "1.0.0",
+            "id": "t2160Res1",
+            "position": { "x": -340, "y": 3280 }
+        },
+        {
+            "name": "2160p: Rename",
+            "sourceRepo": "Community",
+            "pluginName": "renameFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "fileRename": "{{{args.variables.user.versionBase}}} - 2160p AV1 [derivative].${container}"
+            },
+            "id": "t2160Rename1",
+            "position": { "x": -340, "y": 3400 }
+        },
+        {
+            "name": "2160p: Copy next to the original",
+            "sourceRepo": "Community",
+            "pluginName": "copyToDirectory",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputDirectory": "{{{args.variables.user.outputDir}}}",
+                "keepRelativePath": "false",
+                "makeWorkingFile": "false"
+            },
+            "id": "t2160Copy1",
+            "position": { "x": -340, "y": 3520 }
+        },
+        {
+            "name": "Return to master source",
+            "sourceRepo": "Community",
+            "pluginName": "setWorkingFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "source": "customPath",
+                "customPath": "{{{args.variables.user.masterFile}}}"
+            },
+            "id": "t2160Return1",
+            "position": { "x": -340, "y": 3640 }
+        },
+        {
+            "name": "1080p: Begin Command",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandStart",
+            "version": "1.0.0",
+            "id": "t1080Start1",
+            "position": { "x": 180, "y": 3760 }
+        },
+        {
+            "name": "1080p: Keep selected streams",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandRemoveStreamByProperty",
+            "version": "1.0.0",
+            "inputsDB": {
+                "codecType": "any",
+                "propertyToCheck": "index",
+                "valuesToRemove": "{{{args.variables.user.keepStreams}}}",
+                "condition": "not_equals"
+            },
+            "id": "t1080Keep1",
+            "position": { "x": 180, "y": 3880 }
+        },
+        {
+            "name": "1080p: SVT-AV1 CRF 29",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetVideoEncoder",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputCodec": "av1",
+                "ffmpegPresetEnabled": "false",
+                "ffmpegPreset": "fast",
+                "ffmpegQualityEnabled": "true",
+                "ffmpegQuality": "29",
+                "hardwareEncoding": "false",
+                "hardwareType": "auto",
+                "hardwareDecoding": "false",
+                "forceEncoding": "true"
+            },
+            "id": "t1080Enc1",
+            "position": { "x": 180, "y": 4000 }
+        },
+        {
+            "name": "1080p: is the source 1080p/1440p?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "1080p,1440p"
+            },
+            "id": "t1080IsTop1",
+            "position": { "x": 180, "y": 4120 }
+        },
+        {
+            "name": "1080p: all audio to E-AC-3 640k",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "-c:a eac3 -b:a 640k"
+            },
+            "id": "t1080AudioLossy1",
+            "position": { "x": 400, "y": 4240 }
+        },
+        {
+            "name": "1080p: Set Container mkv",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetContainer",
+            "version": "1.0.0",
+            "inputsDB": { "container": "mkv", "forceConform": "false" },
+            "id": "t1080Cont1",
+            "position": { "x": 180, "y": 4360 }
+        },
+        {
+            "name": "1080p args: downscale to max height 1080",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "-filter:v:0 scale=w=1920:h=1080:force_original_aspect_ratio=decrease:force_divisible_by=2 {{{args.variables.user.av1BaseArgs}}}"
+            },
+            "id": "t1080Args1",
+            "position": { "x": 180, "y": 4480 }
+        },
+        {
+            "name": "1080p: Execute",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandExecute",
+            "version": "1.0.0",
+            "id": "t1080Exec1",
+            "position": { "x": 180, "y": 4600 }
+        },
+        {
+            "name": "1080p: Regenerate MKV track statistics",
+            "sourceRepo": "Community",
+            "pluginName": "runMkvPropEdit",
+            "version": "1.0.0",
+            "id": "t1080Stats1",
+            "position": { "x": 180, "y": 4720 }
+        },
+        {
+            "name": "1080p: Health Check",
+            "sourceRepo": "Community",
+            "pluginName": "runHealthCheck",
+            "version": "1.0.0",
+            "inputsDB": { "type": "quick", "gpuAcceleration": "none" },
+            "id": "t1080Health1",
+            "position": { "x": 180, "y": 4840 }
+        },
+        {
+            "name": "1080p: verify codec is AV1",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoCodec",
+            "version": "1.0.0",
+            "inputsDB": { "codec": "av1" },
+            "id": "t1080Codec1",
+            "position": { "x": 180, "y": 4960 }
+        },
+        {
+            "name": "1080p: verify resolution",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoResolution",
+            "version": "1.0.0",
+            "id": "t1080Res1",
+            "position": { "x": 180, "y": 5080 }
+        },
+        {
+            "name": "1080p: Rename",
+            "sourceRepo": "Community",
+            "pluginName": "renameFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "fileRename": "{{{args.variables.user.versionBase}}} - 1080p AV1 [derivative].${container}"
+            },
+            "id": "t1080Rename1",
+            "position": { "x": 180, "y": 5200 }
+        },
+        {
+            "name": "1080p: Copy next to the original",
+            "sourceRepo": "Community",
+            "pluginName": "copyToDirectory",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputDirectory": "{{{args.variables.user.outputDir}}}",
+                "keepRelativePath": "false",
+                "makeWorkingFile": "false"
+            },
+            "id": "t1080Copy1",
+            "position": { "x": 180, "y": 5320 }
+        },
+        {
+            "name": "Return to master source",
+            "sourceRepo": "Community",
+            "pluginName": "setWorkingFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "source": "customPath",
+                "customPath": "{{{args.variables.user.masterFile}}}"
+            },
+            "id": "t1080Return1",
+            "position": { "x": 180, "y": 5440 }
+        },
+        {
+            "name": "720p: Begin Command",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandStart",
+            "version": "1.0.0",
+            "id": "t720Start1",
+            "position": { "x": 700, "y": 5560 }
+        },
+        {
+            "name": "720p: Keep selected streams",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandRemoveStreamByProperty",
+            "version": "1.0.0",
+            "inputsDB": {
+                "codecType": "any",
+                "propertyToCheck": "index",
+                "valuesToRemove": "{{{args.variables.user.keepStreams}}}",
+                "condition": "not_equals"
+            },
+            "id": "t720Keep1",
+            "position": { "x": 700, "y": 5680 }
+        },
+        {
+            "name": "720p: SVT-AV1 CRF 28",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetVideoEncoder",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputCodec": "av1",
+                "ffmpegPresetEnabled": "false",
+                "ffmpegPreset": "fast",
+                "ffmpegQualityEnabled": "true",
+                "ffmpegQuality": "28",
+                "hardwareEncoding": "false",
+                "hardwareType": "auto",
+                "hardwareDecoding": "false",
+                "forceEncoding": "true"
+            },
+            "id": "t720Enc1",
+            "position": { "x": 700, "y": 5800 }
+        },
+        {
+            "name": "720p: is the source 720p?",
+            "sourceRepo": "Community",
+            "pluginName": "checkFlowVariable",
+            "version": "1.0.0",
+            "inputsDB": {
+                "variable": "{{{args.variables.user.srcTier}}}",
+                "condition": "==",
+                "value": "720p"
+            },
+            "id": "t720IsNative1",
+            "position": { "x": 700, "y": 5920 }
+        },
+        {
+            "name": "720p: all audio to stereo AAC 160k",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "-c:a aac -ac 2 -b:a 160k"
+            },
+            "id": "t720AudioMobile1",
+            "position": { "x": 920, "y": 6040 }
+        },
+        {
+            "name": "720p: Set Container mkv",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandSetContainer",
+            "version": "1.0.0",
+            "inputsDB": { "container": "mkv", "forceConform": "false" },
+            "id": "t720Cont1",
+            "position": { "x": 700, "y": 6160 }
+        },
+        {
+            "name": "720p args: downscale to max height 720",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandCustomArguments",
+            "version": "1.0.0",
+            "inputsDB": {
+                "inputArguments": "",
+                "outputArguments": "-filter:v:0 scale=w=1280:h=720:force_original_aspect_ratio=decrease:force_divisible_by=2 {{{args.variables.user.av1BaseArgs}}}"
+            },
+            "id": "t720Args1",
+            "position": { "x": 700, "y": 6280 }
+        },
+        {
+            "name": "720p: Execute",
+            "sourceRepo": "Community",
+            "pluginName": "ffmpegCommandExecute",
+            "version": "1.0.0",
+            "id": "t720Exec1",
+            "position": { "x": 700, "y": 6400 }
+        },
+        {
+            "name": "720p: Regenerate MKV track statistics",
+            "sourceRepo": "Community",
+            "pluginName": "runMkvPropEdit",
+            "version": "1.0.0",
+            "id": "t720Stats1",
+            "position": { "x": 700, "y": 6520 }
+        },
+        {
+            "name": "720p: Health Check",
+            "sourceRepo": "Community",
+            "pluginName": "runHealthCheck",
+            "version": "1.0.0",
+            "inputsDB": { "type": "quick", "gpuAcceleration": "none" },
+            "id": "t720Health1",
+            "position": { "x": 700, "y": 6640 }
+        },
+        {
+            "name": "720p: verify codec is AV1",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoCodec",
+            "version": "1.0.0",
+            "inputsDB": { "codec": "av1" },
+            "id": "t720Codec1",
+            "position": { "x": 700, "y": 6760 }
+        },
+        {
+            "name": "720p: verify resolution",
+            "sourceRepo": "Community",
+            "pluginName": "checkVideoResolution",
+            "version": "1.0.0",
+            "id": "t720Res1",
+            "position": { "x": 700, "y": 6880 }
+        },
+        {
+            "name": "720p: Rename",
+            "sourceRepo": "Community",
+            "pluginName": "renameFile",
+            "version": "1.0.0",
+            "inputsDB": {
+                "fileRename": "{{{args.variables.user.versionBase}}} - 720p AV1 [derivative].${container}"
+            },
+            "id": "t720Rename1",
+            "position": { "x": 700, "y": 7000 }
+        },
+        {
+            "name": "720p: Copy next to the original",
+            "sourceRepo": "Community",
+            "pluginName": "copyToDirectory",
+            "version": "1.0.0",
+            "inputsDB": {
+                "outputDirectory": "{{{args.variables.user.outputDir}}}",
+                "keepRelativePath": "false",
+                "makeWorkingFile": "false"
+            },
+            "id": "t720Copy1",
+            "position": { "x": 700, "y": 7120 }
+        },
+        {
+            "name": "Done: restore original library file",
+            "sourceRepo": "Community",
+            "pluginName": "setWorkingFile",
+            "version": "1.0.0",
+            "inputsDB": { "source": "originalFile" },
+            "id": "endDone1",
+            "position": { "x": 700, "y": 7240 }
+        },
+        {
+            "name": "Fail: encoded file is not AV1",
+            "sourceRepo": "Community",
+            "pluginName": "failFlow",
+            "version": "1.0.0",
+            "id": "failEncode1",
+            "position": { "x": 1200, "y": 4960 }
+        },
+        {
+            "name": "Review: derivative has unexpected resolution",
+            "sourceRepo": "Community",
+            "pluginName": "requireReview",
+            "version": "1.0.0",
+            "id": "reviewRes1",
+            "position": { "x": 1200, "y": 5080 }
+        }
+    ],
+    "flowEdges": [
+        {
+            "source": "inputFile1",
+            "sourceHandle": "1",
+            "target": "guardName1",
+            "targetHandle": null,
+            "id": "x001"
+        },
+        {
+            "source": "guardName1",
+            "sourceHandle": "1",
+            "target": "endDeriv1",
+            "targetHandle": null,
+            "id": "x002"
+        },
+        {
+            "source": "guardName1",
+            "sourceHandle": "2",
+            "target": "isoExtCheck1",
+            "targetHandle": null,
+            "id": "x003"
+        },
+        {
+            "source": "guardName1",
+            "sourceHandle": "3",
+            "target": "endUnsupported1",
+            "targetHandle": null,
+            "id": "x141"
+        },
+        {
+            "source": "isoExtCheck1",
+            "sourceHandle": "1",
+            "target": "isoExtract1",
+            "targetHandle": null,
+            "id": "x004"
+        },
+        {
+            "source": "isoExtract1",
+            "sourceHandle": "1",
+            "target": "masterFile1",
+            "targetHandle": null,
+            "id": "x005"
+        },
+        {
+            "source": "isoExtCheck1",
+            "sourceHandle": "2",
+            "target": "srcExtCheck1",
+            "targetHandle": null,
+            "id": "x008"
+        },
+        {
+            "source": "srcExtCheck1",
+            "sourceHandle": "1",
+            "target": "masterFile1",
+            "targetHandle": null,
+            "id": "x009"
+        },
+        {
+            "source": "srcExtCheck1",
+            "sourceHandle": "2",
+            "target": "endUnsupported1",
+            "targetHandle": null,
+            "id": "x010"
+        },
+        {
+            "source": "masterFile1",
+            "sourceHandle": "1",
+            "target": "selectStreams1",
+            "targetHandle": null,
+            "id": "x012"
+        },
+        {
+            "source": "selectStreams1",
+            "sourceHandle": "1",
+            "target": "dvRoute1",
+            "targetHandle": null,
+            "id": "x132"
+        },
+        {
+            "source": "dvRoute1",
+            "sourceHandle": "1",
+            "target": "hdrCheck1",
+            "targetHandle": null,
+            "id": "x013"
+        },
+        {
+            "source": "dvRoute1",
+            "sourceHandle": "2",
+            "target": "argsHdr1",
+            "targetHandle": null,
+            "id": "x014"
+        },
+        {
+            "source": "dvRoute1",
+            "sourceHandle": "3",
+            "target": "reviewDv1",
+            "targetHandle": null,
+            "id": "x015"
+        },
+        {
+            "source": "hdrCheck1",
+            "sourceHandle": "1",
+            "target": "argsHdr1",
+            "targetHandle": null,
+            "id": "x017"
+        },
+        {
+            "source": "hdrCheck1",
+            "sourceHandle": "2",
+            "target": "argsSdr1",
+            "targetHandle": null,
+            "id": "x018"
+        },
+        {
+            "source": "argsHdr1",
+            "sourceHandle": "1",
+            "target": "resRoute1",
+            "targetHandle": null,
+            "id": "x019"
+        },
+        {
+            "source": "argsSdr1",
+            "sourceHandle": "1",
+            "target": "resRoute1",
+            "targetHandle": null,
+            "id": "x020"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "1",
+            "target": "endLowRes1",
+            "targetHandle": null,
+            "id": "x021"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "2",
+            "target": "endLowRes1",
+            "targetHandle": null,
+            "id": "x022"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "9",
+            "target": "endLowRes1",
+            "targetHandle": null,
+            "id": "x023"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "3",
+            "target": "tier720p1",
+            "targetHandle": null,
+            "id": "x024"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "4",
+            "target": "tier1080p1",
+            "targetHandle": null,
+            "id": "x025"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "5",
+            "target": "tier1440p1",
+            "targetHandle": null,
+            "id": "x026"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "6",
+            "target": "tier4k1",
+            "targetHandle": null,
+            "id": "x027"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "7",
+            "target": "tierDci4k1",
+            "targetHandle": null,
+            "id": "x028"
+        },
+        {
+            "source": "resRoute1",
+            "sourceHandle": "8",
+            "target": "tier8k1",
+            "targetHandle": null,
+            "id": "x029"
+        },
+        {
+            "source": "tier4k1",
+            "sourceHandle": "1",
+            "target": "lbl2160p1",
+            "targetHandle": null,
+            "id": "x030"
+        },
+        {
+            "source": "tierDci4k1",
+            "sourceHandle": "1",
+            "target": "lbl2160p1",
+            "targetHandle": null,
+            "id": "x031"
+        },
+        {
+            "source": "tier1080p1",
+            "sourceHandle": "1",
+            "target": "lbl1080p1",
+            "targetHandle": null,
+            "id": "x032"
+        },
+        {
+            "source": "tier720p1",
+            "sourceHandle": "1",
+            "target": "lbl720p1",
+            "targetHandle": null,
+            "id": "x033"
+        },
+        {
+            "source": "lbl2160p1",
+            "sourceHandle": "1",
+            "target": "av1SrcCheck1",
+            "targetHandle": null,
+            "id": "x034"
+        },
+        {
+            "source": "lbl1080p1",
+            "sourceHandle": "1",
+            "target": "av1SrcCheck1",
+            "targetHandle": null,
+            "id": "x035"
+        },
+        {
+            "source": "lbl720p1",
+            "sourceHandle": "1",
+            "target": "av1SrcCheck1",
+            "targetHandle": null,
+            "id": "x036"
+        },
+        {
+            "source": "tier8k1",
+            "sourceHandle": "1",
+            "target": "t2160Start1",
+            "targetHandle": null,
+            "id": "x037"
+        },
+        {
+            "source": "tier1440p1",
+            "sourceHandle": "1",
+            "target": "t1080Start1",
+            "targetHandle": null,
+            "id": "x038"
+        },
+        {
+            "source": "av1SrcCheck1",
+            "sourceHandle": "1",
+            "target": "rmxStart1",
+            "targetHandle": null,
+            "id": "x039"
+        },
+        {
+            "source": "av1SrcCheck1",
+            "sourceHandle": "2",
+            "target": "encDisp1",
+            "targetHandle": null,
+            "id": "x040"
+        },
+        {
+            "source": "encDisp1",
+            "sourceHandle": "1",
+            "target": "t2160Start1",
+            "targetHandle": null,
+            "id": "x041"
+        },
+        {
+            "source": "encDisp1",
+            "sourceHandle": "2",
+            "target": "encDisp2",
+            "targetHandle": null,
+            "id": "x042"
+        },
+        {
+            "source": "encDisp2",
+            "sourceHandle": "1",
+            "target": "t1080Start1",
+            "targetHandle": null,
+            "id": "x043"
+        },
+        {
+            "source": "encDisp2",
+            "sourceHandle": "2",
+            "target": "t720Start1",
+            "targetHandle": null,
+            "id": "x044"
+        },
+        {
+            "source": "rmxStart1",
+            "sourceHandle": "1",
+            "target": "rmxKeep1",
+            "targetHandle": null,
+            "id": "x045"
+        },
+        {
+            "source": "rmxKeep1",
+            "sourceHandle": "1",
+            "target": "rmxContainer1",
+            "targetHandle": null,
+            "id": "x046"
+        },
+        {
+            "source": "rmxContainer1",
+            "sourceHandle": "1",
+            "target": "rmxArgs1",
+            "targetHandle": null,
+            "id": "x047"
+        },
+        {
+            "source": "rmxArgs1",
+            "sourceHandle": "1",
+            "target": "rmxExec1",
+            "targetHandle": null,
+            "id": "x048"
+        },
+        {
+            "source": "rmxExec1",
+            "sourceHandle": "1",
+            "target": "rmxStats1",
+            "targetHandle": null,
+            "id": "x049"
+        },
+        {
+            "source": "rmxStats1",
+            "sourceHandle": "1",
+            "target": "rmxHealth1",
+            "targetHandle": null,
+            "id": "x137"
+        },
+        {
+            "source": "rmxHealth1",
+            "sourceHandle": "1",
+            "target": "rmxCodec1",
+            "targetHandle": null,
+            "id": "x050"
+        },
+        {
+            "source": "rmxCodec1",
+            "sourceHandle": "1",
+            "target": "rmxRename1",
+            "targetHandle": null,
+            "id": "x051"
+        },
+        {
+            "source": "rmxCodec1",
+            "sourceHandle": "2",
+            "target": "failEncode1",
+            "targetHandle": null,
+            "id": "x052"
+        },
+        {
+            "source": "rmxRename1",
+            "sourceHandle": "1",
+            "target": "rmxCopy1",
+            "targetHandle": null,
+            "id": "x053"
+        },
+        {
+            "source": "rmxCopy1",
+            "sourceHandle": "1",
+            "target": "rmxReturn1",
+            "targetHandle": null,
+            "id": "x054"
+        },
+        {
+            "source": "rmxReturn1",
+            "sourceHandle": "1",
+            "target": "rmxDisp1",
+            "targetHandle": null,
+            "id": "x055"
+        },
+        {
+            "source": "rmxDisp1",
+            "sourceHandle": "1",
+            "target": "t1080Start1",
+            "targetHandle": null,
+            "id": "x056"
+        },
+        {
+            "source": "rmxDisp1",
+            "sourceHandle": "2",
+            "target": "rmxDisp2",
+            "targetHandle": null,
+            "id": "x057"
+        },
+        {
+            "source": "rmxDisp2",
+            "sourceHandle": "1",
+            "target": "t720Start1",
+            "targetHandle": null,
+            "id": "x058"
+        },
+        {
+            "source": "rmxDisp2",
+            "sourceHandle": "2",
+            "target": "endDone1",
+            "targetHandle": null,
+            "id": "x059"
+        },
+        {
+            "source": "t2160Start1",
+            "sourceHandle": "1",
+            "target": "t2160Keep1",
+            "targetHandle": null,
+            "id": "x060"
+        },
+        {
+            "source": "t2160Keep1",
+            "sourceHandle": "1",
+            "target": "t2160Enc1",
+            "targetHandle": null,
+            "id": "x061"
+        },
+        {
+            "source": "t2160Enc1",
+            "sourceHandle": "1",
+            "target": "t2160Cont1",
+            "targetHandle": null,
+            "id": "x062"
+        },
+        {
+            "source": "t2160Cont1",
+            "sourceHandle": "1",
+            "target": "t2160Is8k1",
+            "targetHandle": null,
+            "id": "x063"
+        },
+        {
+            "source": "t2160Is8k1",
+            "sourceHandle": "1",
+            "target": "t2160Args8k1",
+            "targetHandle": null,
+            "id": "x064"
+        },
+        {
+            "source": "t2160Is8k1",
+            "sourceHandle": "2",
+            "target": "t2160ArgsNat1",
+            "targetHandle": null,
+            "id": "x065"
+        },
+        {
+            "source": "t2160Args8k1",
+            "sourceHandle": "1",
+            "target": "t2160Exec1",
+            "targetHandle": null,
+            "id": "x066"
+        },
+        {
+            "source": "t2160ArgsNat1",
+            "sourceHandle": "1",
+            "target": "t2160Exec1",
+            "targetHandle": null,
+            "id": "x067"
+        },
+        {
+            "source": "t2160Exec1",
+            "sourceHandle": "1",
+            "target": "t2160Stats1",
+            "targetHandle": null,
+            "id": "x068"
+        },
+        {
+            "source": "t2160Stats1",
+            "sourceHandle": "1",
+            "target": "t2160Health1",
+            "targetHandle": null,
+            "id": "x138"
+        },
+        {
+            "source": "t2160Health1",
+            "sourceHandle": "1",
+            "target": "t2160Codec1",
+            "targetHandle": null,
+            "id": "x069"
+        },
+        {
+            "source": "t2160Codec1",
+            "sourceHandle": "1",
+            "target": "t2160Res1",
+            "targetHandle": null,
+            "id": "x070"
+        },
+        {
+            "source": "t2160Codec1",
+            "sourceHandle": "2",
+            "target": "failEncode1",
+            "targetHandle": null,
+            "id": "x071"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "6",
+            "target": "t2160Rename1",
+            "targetHandle": null,
+            "id": "x072"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "7",
+            "target": "t2160Rename1",
+            "targetHandle": null,
+            "id": "x073"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "1",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x074"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "2",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x075"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "3",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x076"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "4",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x077"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "5",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x078"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "8",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x079"
+        },
+        {
+            "source": "t2160Res1",
+            "sourceHandle": "9",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x080"
+        },
+        {
+            "source": "t2160Rename1",
+            "sourceHandle": "1",
+            "target": "t2160Copy1",
+            "targetHandle": null,
+            "id": "x081"
+        },
+        {
+            "source": "t2160Copy1",
+            "sourceHandle": "1",
+            "target": "t2160Return1",
+            "targetHandle": null,
+            "id": "x082"
+        },
+        {
+            "source": "t2160Return1",
+            "sourceHandle": "1",
+            "target": "t1080Start1",
+            "targetHandle": null,
+            "id": "x083"
+        },
+        {
+            "source": "t1080Start1",
+            "sourceHandle": "1",
+            "target": "t1080Keep1",
+            "targetHandle": null,
+            "id": "x084"
+        },
+        {
+            "source": "t1080Keep1",
+            "sourceHandle": "1",
+            "target": "t1080Enc1",
+            "targetHandle": null,
+            "id": "x085"
+        },
+        {
+            "source": "t1080Enc1",
+            "sourceHandle": "1",
+            "target": "t1080IsTop1",
+            "targetHandle": null,
+            "id": "x086"
+        },
+        {
+            "source": "t1080IsTop1",
+            "sourceHandle": "1",
+            "target": "t1080Cont1",
+            "targetHandle": null,
+            "id": "x133"
+        },
+        {
+            "source": "t1080IsTop1",
+            "sourceHandle": "2",
+            "target": "t1080AudioLossy1",
+            "targetHandle": null,
+            "id": "x134"
+        },
+        {
+            "source": "t1080AudioLossy1",
+            "sourceHandle": "1",
+            "target": "t1080Cont1",
+            "targetHandle": null,
+            "id": "x135"
+        },
+        {
+            "source": "t1080Cont1",
+            "sourceHandle": "1",
+            "target": "t1080Args1",
+            "targetHandle": null,
+            "id": "x087"
+        },
+        {
+            "source": "t1080Args1",
+            "sourceHandle": "1",
+            "target": "t1080Exec1",
+            "targetHandle": null,
+            "id": "x088"
+        },
+        {
+            "source": "t1080Exec1",
+            "sourceHandle": "1",
+            "target": "t1080Stats1",
+            "targetHandle": null,
+            "id": "x089"
+        },
+        {
+            "source": "t1080Stats1",
+            "sourceHandle": "1",
+            "target": "t1080Health1",
+            "targetHandle": null,
+            "id": "x139"
+        },
+        {
+            "source": "t1080Health1",
+            "sourceHandle": "1",
+            "target": "t1080Codec1",
+            "targetHandle": null,
+            "id": "x090"
+        },
+        {
+            "source": "t1080Codec1",
+            "sourceHandle": "1",
+            "target": "t1080Res1",
+            "targetHandle": null,
+            "id": "x091"
+        },
+        {
+            "source": "t1080Codec1",
+            "sourceHandle": "2",
+            "target": "failEncode1",
+            "targetHandle": null,
+            "id": "x092"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "4",
+            "target": "t1080Rename1",
+            "targetHandle": null,
+            "id": "x093"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "1",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x094"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "2",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x095"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "3",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x096"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "5",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x097"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "6",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x098"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "7",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x099"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "8",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x100"
+        },
+        {
+            "source": "t1080Res1",
+            "sourceHandle": "9",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x101"
+        },
+        {
+            "source": "t1080Rename1",
+            "sourceHandle": "1",
+            "target": "t1080Copy1",
+            "targetHandle": null,
+            "id": "x102"
+        },
+        {
+            "source": "t1080Copy1",
+            "sourceHandle": "1",
+            "target": "t1080Return1",
+            "targetHandle": null,
+            "id": "x103"
+        },
+        {
+            "source": "t1080Return1",
+            "sourceHandle": "1",
+            "target": "t720Start1",
+            "targetHandle": null,
+            "id": "x104"
+        },
+        {
+            "source": "t720Start1",
+            "sourceHandle": "1",
+            "target": "t720Keep1",
+            "targetHandle": null,
+            "id": "x105"
+        },
+        {
+            "source": "t720Keep1",
+            "sourceHandle": "1",
+            "target": "t720Enc1",
+            "targetHandle": null,
+            "id": "x136"
+        },
+        {
+            "source": "t720Enc1",
+            "sourceHandle": "1",
+            "target": "t720IsNative1",
+            "targetHandle": null,
+            "id": "x106"
+        },
+        {
+            "source": "t720IsNative1",
+            "sourceHandle": "1",
+            "target": "t720Cont1",
+            "targetHandle": null,
+            "id": "x129"
+        },
+        {
+            "source": "t720IsNative1",
+            "sourceHandle": "2",
+            "target": "t720AudioMobile1",
+            "targetHandle": null,
+            "id": "x130"
+        },
+        {
+            "source": "t720AudioMobile1",
+            "sourceHandle": "1",
+            "target": "t720Cont1",
+            "targetHandle": null,
+            "id": "x131"
+        },
+        {
+            "source": "t720Cont1",
+            "sourceHandle": "1",
+            "target": "t720Args1",
+            "targetHandle": null,
+            "id": "x108"
+        },
+        {
+            "source": "t720Args1",
+            "sourceHandle": "1",
+            "target": "t720Exec1",
+            "targetHandle": null,
+            "id": "x109"
+        },
+        {
+            "source": "t720Exec1",
+            "sourceHandle": "1",
+            "target": "t720Stats1",
+            "targetHandle": null,
+            "id": "x110"
+        },
+        {
+            "source": "t720Stats1",
+            "sourceHandle": "1",
+            "target": "t720Health1",
+            "targetHandle": null,
+            "id": "x140"
+        },
+        {
+            "source": "t720Health1",
+            "sourceHandle": "1",
+            "target": "t720Codec1",
+            "targetHandle": null,
+            "id": "x111"
+        },
+        {
+            "source": "t720Codec1",
+            "sourceHandle": "1",
+            "target": "t720Res1",
+            "targetHandle": null,
+            "id": "x112"
+        },
+        {
+            "source": "t720Codec1",
+            "sourceHandle": "2",
+            "target": "failEncode1",
+            "targetHandle": null,
+            "id": "x113"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "3",
+            "target": "t720Rename1",
+            "targetHandle": null,
+            "id": "x114"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "1",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x115"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "2",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x116"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "4",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x117"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "5",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x118"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "6",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x119"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "7",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x120"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "8",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x121"
+        },
+        {
+            "source": "t720Res1",
+            "sourceHandle": "9",
+            "target": "reviewRes1",
+            "targetHandle": null,
+            "id": "x122"
+        },
+        {
+            "source": "t720Rename1",
+            "sourceHandle": "1",
+            "target": "t720Copy1",
+            "targetHandle": null,
+            "id": "x123"
+        },
+        {
+            "source": "t720Copy1",
+            "sourceHandle": "1",
+            "target": "endDone1",
+            "targetHandle": null,
+            "id": "x124"
+        },
+        {
+            "source": "reviewRes1",
+            "sourceHandle": "1",
+            "target": "endDone1",
+            "targetHandle": null,
+            "id": "x125"
+        },
+        {
+            "source": "reviewDv1",
+            "sourceHandle": "1",
+            "target": "endDone1",
+            "targetHandle": null,
+            "id": "x126"
+        },
+        {
+            "source": "selectStreams1",
+            "sourceHandle": "2",
+            "target": "failRoute1",
+            "targetHandle": null,
+            "id": "x127"
+        },
+        {
+            "source": "selectStreams1",
+            "sourceHandle": "3",
+            "target": "failRoute1",
+            "targetHandle": null,
+            "id": "x128"
+        },
+        {
+            "source": "selectStreams1",
+            "sourceHandle": "4",
+            "target": "failRoute1",
+            "targetHandle": null,
+            "id": "x129"
+        },
+        {
+            "source": "dvRoute1",
+            "sourceHandle": "4",
+            "target": "failRoute1",
+            "targetHandle": null,
+            "id": "x130"
+        }
+    ]
+}

@@ -45,6 +45,11 @@ in
         isReadOnly = false;
       };
 
+      "/srv/tdarr-cache" = {
+        hostPath = "/tank/appdata/tdarr/cache";
+        isReadOnly = false;
+      };
+
       "/var/lib/samba" = {
         hostPath = "/tank/appdata/samba";
         isReadOnly = false;
@@ -57,10 +62,18 @@ in
         media.gid = 1500;
       };
 
-      users.users = lib.mapAttrs (_: extraGroups: {
-        isNormalUser = true;
-        inherit extraGroups;
-      }) sambaUsers;
+      users.users =
+        lib.mapAttrs (_: extraGroups: {
+          isNormalUser = true;
+          inherit extraGroups;
+        }) sambaUsers
+        // {
+          # Account of the remote Tdarr nodes, see modules/nixos/tdarr-node.
+          tdarr-node = {
+            isSystemUser = true;
+            group = "media";
+          };
+        };
 
       systemd.tmpfiles.settings."10-samba-user-dirs" = lib.concatMapAttrs (
         user: extraGroups:
@@ -105,6 +118,19 @@ in
             "read only" = "no";
             browseable = "yes";
             comment = "Media Library";
+            "force group" = "media";
+            "create mask" = "0664";
+            "force create mode" = "0664";
+            "directory mask" = "2775";
+            "force directory mode" = "2775";
+          };
+
+          tdarr-cache = {
+            path = "/srv/tdarr-cache";
+            "valid users" = "tdarr-node";
+            "read only" = "no";
+            browseable = "no";
+            comment = "Tdarr Transcode Cache";
             "force group" = "media";
             "create mask" = "0664";
             "force create mode" = "0664";

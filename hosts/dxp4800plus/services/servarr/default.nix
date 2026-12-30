@@ -12,6 +12,16 @@ let
   mediaGid = 1500;
   torrentPort = 50475;
   qbittorrentExporterPort = 8090;
+  tdarrMachines =
+    import ../tdarr/nodes.nix
+    |> builtins.attrValues
+    |> builtins.filter (node: node.olmFile != null)
+    |> map (node: (lib.importJSON node.olmFile).niceId_unencrypted);
+  ignoreDerivatives =
+    package:
+    package.overrideAttrs (prev: {
+      patches = (prev.patches or [ ]) ++ [ ./ignore-streaming-derivatives.patch ];
+    });
 in
 {
   networking.airvpn.clients.servarr.forwardedPort = torrentPort;
@@ -95,6 +105,7 @@ in
       };
       sonarr = {
         name = "Sonarr";
+        machines = tdarrMachines;
         mode = "http";
         destination = containerIp;
         destination-port = cfg.services.sonarr.settings.server.port;
@@ -104,6 +115,7 @@ in
       };
       radarr = {
         name = "Radarr";
+        machines = tdarrMachines;
         mode = "http";
         destination = containerIp;
         destination-port = cfg.services.radarr.settings.server.port;
@@ -232,11 +244,13 @@ in
           };
           sonarr = {
             enable = true;
+            package = ignoreDerivatives pkgs.sonarr;
             openFirewall = true;
             environmentFiles = [ (mkAuthEnv "sonarr") ];
           };
           radarr = {
             enable = true;
+            package = ignoreDerivatives pkgs.radarr;
             openFirewall = true;
             environmentFiles = [ (mkAuthEnv "radarr") ];
           };

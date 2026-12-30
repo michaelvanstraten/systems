@@ -25,6 +25,7 @@
     ./services/nextcloud
     ./services/paperless
     ./services/samba.nix
+    ./services/tdarr
     ./services/sanoid.nix
     ./services/vaultwarden
     ./services/immich.nix

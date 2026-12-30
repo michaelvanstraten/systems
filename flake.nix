@@ -122,6 +122,9 @@
             packages = pre-commit-check.enabledPackages ++ [
               pkgs.just
               pkgs.nixos-rebuild
+              pkgs.opentofu
+              pkgs.jq
+              pkgs.rustfs-cli
               pkgs.sops
               pkgs.ssh-to-age
               pkgs.gnupg

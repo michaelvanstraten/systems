@@ -1,0 +1,20 @@
+{
+	"env": "ENC[AES256_GCM,data:SV23WUJHgSooQUuQ+PJdOPOmaSP9XvVHUC0KhlQSJL2iTvBG/6LvDd146mhk3pDIPjD4dMEmm7k7WV8b09MTkHIvZaE3q0ecnQycwzGzXLWWqstoThtfDm2x0Y9Cg15JaTyelYTWErmwlNWYY/6AwEEBFZ4Pxsu1G5Pi9Bsdf5kBaY/jbhFi,iv:wYuHPtdwie3aLB3CNvThfq74Y9JmPysRLgBf3XkowTs=,tag:KM9flR3XSUzdrU8INuprdA==,type:str]",
+	"niceId_unencrypted": "windy-florida-box-turtle",
+	"sops": {
+		"age": [
+			{
+				"enc": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHNzaC1lZDI1NTE5IDI0RnJjQSBIRGVX\nMmpRRWFNODExMlVwYTRHNk5LaDZkVG9MMDduaWlJZ0JpOGNUMndZCi9tWjNtYmwy\nVGhjN2VUaU1TTWxhaUVvTHg2YlZieW9QMHZLMWJrT3plZ3cKLS0tIGN1YVdtOVhN\nV093K1B6WCt0dDZKa1ovQjVxMTM4ajNVNnV4Ui9pNjJtUkEKsoiLEqDxMAndKdqY\n5enRhhXTevkAPkZawVb1AM5+//wMwAx8WpLJ96LRcMWXjC8f/bINTggVZE+OqDeb\nG3c5AA==\n-----END AGE ENCRYPTED FILE-----\n",
+				"recipient": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF8OCYTaHjQy7Y7bRmxzVwNBgnD9P21UQPzVpJ3NKwVV"
+			},
+			{
+				"enc": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBLL2dlaFFYQmVZRTdwU3FM\nakk0VXFzL0dqbmRicHFsbkFxcEtpMXBqYzFvCkVRL0dSTmVjeUVSS04yZTN2ZjlI\nSDViZTdjaENPWWpzYWVvYTRTSE5Yb00KLS0tIEU1ai8xNGhvUkRrWENKZEUvYjc3\nK2t3YVI5YWVpT1dDcDFrK1MwTktHNzQKdQMNjJIPeQ4zcPYaYUxSnxVgccH5ZZeY\nGp91YXvmP9WRQg16+S3n63jOEMf/zWZPeHNBpNu01WhjhSV9dG2j5A==\n-----END AGE ENCRYPTED FILE-----\n",
+				"recipient": "age1rp29t7vqe877s3jzvesa2r0h2ranqfesqswezn4kap2duge5es6s96zhtw"
+			}
+		],
+		"lastmodified": "2026-12-24T13:41:22Z",
+		"mac": "ENC[AES256_GCM,data:hLaQ2q9O1bpAajScSiwqJ/PtgRXSafijZsX2tmsEo5d7S9uBH80oQyoJdlXobfNO3gpf5JezKt3rnsWpw9ozI+0fu5BC4/s2LZcPrZ1Pgw3Ds/C+3sD+QmhoLKrhz5V1dJwM9Z7J4ra+PryT1La2Ud4AG7E9IUgDGw2hhOpFPwM=,iv:Lu553pjNaEFEVP61ULvYlUfxLB1jsg3hKREyeQ0RxcM=,tag:YZLHSGZFGtN1qc/0dutD+g==,type:str]",
+		"unencrypted_suffix": "_unencrypted",
+		"version": "3.13.3"
+	}
+}

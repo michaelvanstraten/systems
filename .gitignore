@@ -6,3 +6,10 @@ result*
 
 # Cache directory created by https://direnv.net/
 .direnv/
+
+# OpenTofu working files and local state recovery copies.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash*.log

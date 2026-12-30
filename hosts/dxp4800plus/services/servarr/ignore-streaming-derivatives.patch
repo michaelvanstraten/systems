@@ -1,0 +1,38 @@
+Keep Sonarr and Radarr from importing Jellyfin versions in place of masters.
+Only a final [derivative] tag is reserved, regardless of resolution or codec.
+
+diff --git a/src/NzbDrone.Core/MediaFiles/DiskScanService.cs b/src/NzbDrone.Core/MediaFiles/DiskScanService.cs
+--- a/src/NzbDrone.Core/MediaFiles/DiskScanService.cs
++++ b/src/NzbDrone.Core/MediaFiles/DiskScanService.cs
+@@ -74,3 +74,3 @@
+         private static readonly Regex ExcludedExtraFilesRegex = new Regex(@"(-(trailer|other|behindthescenes|deleted|featurette|interview|scene|short)\.[^.]+$)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+-        private static readonly Regex ExcludedFilesRegex = new Regex(@"^\.(_|unmanic|DS_Store$)|^Thumbs\.db$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
++        private static readonly Regex ExcludedFilesRegex = new Regex(@"^\.(_|unmanic|DS_Store$)|^Thumbs\.db$| \[derivative\]\.[^.]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+diff --git a/src/NzbDrone.Core.Test/ProviderTests/DiskScanProviderTests/GetVideoFilesFixture.cs b/src/NzbDrone.Core.Test/ProviderTests/DiskScanProviderTests/GetVideoFilesFixture.cs
+--- a/src/NzbDrone.Core.Test/ProviderTests/DiskScanProviderTests/GetVideoFilesFixture.cs
++++ b/src/NzbDrone.Core.Test/ProviderTests/DiskScanProviderTests/GetVideoFilesFixture.cs
+@@ -80,6 +80,23 @@
+             Subject.GetVideoFiles(path).Should().HaveCount(4);
+         }
+
++        [Test]
++        public void should_only_exclude_derivatives_with_a_final_marker()
++        {
++            var path = Path.GetFullPath("Test");
++            var master = Path.Combine(path, "Show - S01E01 - 1080p AV1.mkv");
++            var title = Path.Combine(path, "Show - S01E02 - [derivative] Study.mkv");
++            var files = new[]
++            {
++                master,
++                title,
++                Path.Combine(path, "Show - S01E01 - 720p AV1 [derivative].mkv"),
++                Path.Combine(path, "Film - Mobile [DERIVATIVE].mp4")
++            };
++
++            Subject.FilterPaths(path, files).Should().Equal(master, title);
++        }
++
+         [TestCase("Extras")]
+         [TestCase("@eadir")]
+         [TestCase("extrafanart")]

@@ -1,0 +1,20 @@
+{
+	"env": "ENC[AES256_GCM,data:I68H8ffXL8urRNswDVBcTsJCwDgX6usI4f6oAADkADFgfs3N81rMztf29+GpXhQYd8Nd98MkHo7iONQSn9tQNUI4QlmYOz3G1R70mwnJ5MqUCU3qkjKW7JtqjLgW9uwT7X6OEBm0bpSj+Hw92YP7z8rye1kN+KeQOPOlQx/u2IasTPNs4wTn,iv:JJ9bOnE9fIi7vwvvUGahK5+WM1WBqWUXZScyPGHKfW8=,tag:jWid6WfkwM4pkNVnU+NrLQ==,type:str]",
+	"niceId_unencrypted": "jagged-chilean-rock-rat",
+	"sops": {
+		"age": [
+			{
+				"enc": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IHNzaC1lZDI1NTE5IDI0RnJjQSBRSWh1\nNUFIa0h0d2MyNDBrS1hPSTVVMVUzZTBFVVFGc080Zk4vR045cjFnCkdmVmNYOVRU\nenBvSjB6cGQ4cERGOHNSL3EyR3pNc1hpT1lneGJwOERMY2cKLS0tIGpIbktvSHlD\nSms2ZHZvL08yZk8xQ0tmVnBFS3V1Rk9id1BHdDFxM3dUZlEKxy6GIAD8ZFxECwXf\nIi/NhulZjU/V3g99WoJQFeqGcs89+6l01tGRxYEFGrL49pnnO/cp/kdkG7gCYaxw\nN2m5aw==\n-----END AGE ENCRYPTED FILE-----\n",
+				"recipient": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF8OCYTaHjQy7Y7bRmxzVwNBgnD9P21UQPzVpJ3NKwVV"
+			},
+			{
+				"enc": "-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAwOG1sRWxlb1d4UEdWZXFL\nSGVtZmRSNWxJOTlzQnJNanl4M0JjM2lPVXowCktmcjFLOGFxRjEyYVdyMS84cURx\ndmdjK0FRV0NSaEdVNmNwd1cwTkowL2cKLS0tIDBIMG1iSTRBR1hpdSswN3JPYTNv\nZ20rTWRXZzBxQzd2cHFiMjFyOUhxNFEKj9NMtuTeuOt13sOQM0D9NpqhrhnztzV/\nxHu6vMRGmDv3MH5NPgi2uOOeu4Lwy2isPajVtm++JEptLjvZsC1jIg==\n-----END AGE ENCRYPTED FILE-----\n",
+				"recipient": "age10xx5nl4d2yy5kl84s8ayhmmjahusumnnshgqpstx99maetqg6qlqt20d0a"
+			}
+		],
+		"lastmodified": "2026-12-24T13:41:22Z",
+		"mac": "ENC[AES256_GCM,data:M45EVdXMgroMP09N7XiInmEisd1HVzITlV+hzmXj4EwK+gjKA3Y09wifA/A3Tafhxx+heR/FuGd/4UKWFtX3/PpGh+8pD6IR9THF6feSaBzqniuitUEL+vamj4MVoiWpW1d306l/e7tqRXr+DsDwqQBFHcjAU4uq1FBOXjDblGk=,iv:honNdAYbA2LV3qTyAa79hFWfksu/jLc1PVR78RPwViI=,tag:ro18bTp2tJHntRfVeqCNpQ==,type:str]",
+		"unencrypted_suffix": "_unencrypted",
+		"version": "3.13.3"
+	}
+}

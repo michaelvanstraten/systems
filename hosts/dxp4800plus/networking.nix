@@ -9,6 +9,19 @@ let
   sabnzbdIp = containerIp "sabnzbd";
   sabnzbdPort = config.services.newt.blueprint.private-resources.sabnzbd.destination-port;
   residentialProxyPort = 1080;
+
+  tdarrNodes = lib.mapAttrsToList (_: node: node.address) (import ./services/tdarr/nodes.nix);
+  tdarrNodeForwards = [
+    {
+      destination = containerIp "samba";
+      port = 445;
+    }
+    {
+      destination = containerIp "tdarr";
+      port = config.containers.tdarr.config.services.tdarr.server.serverPort;
+    }
+  ];
+  tdarrNodeRules = f: lib.concatMapStringsSep "\n  " f tdarrNodeForwards;
   vpnInterface = config.networking.airvpn.interface;
   vpnClients = config.networking.airvpn.clients;
   bridgePort = name: "vb-${name}";
@@ -151,6 +164,20 @@ in
   networking.nftables = {
     enable = true;
     tables = lib.mapAttrs' vpnClientAntispoofTable vpnClients // {
+      "tdarr-nodes-nat" = {
+        family = "ip";
+        content = ''
+          chain prerouting {
+            type nat hook prerouting priority dstnat; policy accept;
+
+            ${tdarrNodeRules (
+              { destination, port }:
+              ''iifname "enp6s0" ip saddr { ${lib.concatStringsSep ", " tdarrNodes} } tcp dport ${toString port} dnat to ${destination}''
+            )}
+          }
+        '';
+      };
+
       "filter" = {
         family = "inet";
         content = ''
@@ -169,6 +196,13 @@ in
             ${vpnClientRules (
               name:
               ''iifname "${vpnInterface}" oifname "br-containers" ip daddr ${containerIp name} ct status dnat accept''
+            )}
+
+            # ---- Ingress: Tdarr nodes -> containers ----
+
+            ${tdarrNodeRules (
+              { destination, port }:
+              ''iifname "enp6s0" oifname "br-containers" ip daddr ${destination} tcp dport ${toString port} ct status dnat accept''
             )}
 
             # ---- Egress: bridges -> WAN ----
